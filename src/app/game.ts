@@ -1,11 +1,13 @@
 import { Audio } from '../audio/audio.ts';
 import { dispatch, isLegal, newGame, objectiveReady } from '../core/engine.ts';
 import { pageOf, settle } from '../core/diary.ts';
-import type { Action, CardId, GameState, HeroId } from '../core/types.ts';
+import type { Action, CardId, CreatureId, GameState, HeroId } from '../core/types.ts';
+import { CREATURES } from '../content/creatures.ts';
 import { HEROES } from '../content/heroes.ts';
 import { LOCATIONS, LOC_IDS } from '../content/locations.ts';
 import { SCENARIO } from '../content/scenario.ts';
 import { Stage, type Quality } from '../render/stage.ts';
+import { setPortrait } from '../ui/card.ts';
 import { Hud } from '../ui/hud.ts';
 import { Screens } from '../ui/screens.ts';
 import { Director } from './director.ts';
@@ -46,6 +48,7 @@ export class Game {
   async boot() {
     const bar = this.screens.loading();
     try { await this.stage.load(bar); } catch (e) { console.error(e); this.screens.error('No se pudo cargar el juego. Revisa la conexión.'); return; }
+    for (const id of Object.keys(CREATURES) as CreatureId[]) setPortrait(id, this.stage.portrait(id, 320));
     this.stage.start(); this.title(); void this.stage.fade(1, 1.6);
   }
 

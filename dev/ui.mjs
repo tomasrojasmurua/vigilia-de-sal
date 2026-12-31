@@ -22,7 +22,8 @@ await p.evaluate(async (which) => {
   if (which === 'bolsa') setTimeout(() => g.hud.showBag(), 300);
   if (which === 'fin') { s.flags = ['aviso', 'luz', 'badajo']; s.stats.xp = 4; s.over = 'victoria'; }
   await g.begin(s, false); g.stage.rig.snap();
-  if (which === 'marea') void g.hud.read('Patas en la niebla', 'Algo muy alto cruza la vía sin tocarla.', 'tidecard', 'Vigor 2 o pierdes 2 de cuerpo');
+  if (which === 'marea' || which === 'adversidad') { const E2 = await import('/src/core/engine.ts'), A = await import('/src/ui/art.ts'), c = E2.tideCardById(which === 'marea' ? 'zancos' : 'coro'); void g.hud.night({ title: c.title, text: c.text, rule: c.rule, foe: c.effects[0].creature, picture: A.nightPicture(c) }); }
+  if (which === 'criatura') document.querySelector('.chip.near').click();
   if (which === 'menu') { s.creatures = []; }
   if (which === 'menu') document.querySelector('[aria-label="Menú"]').click();
   if (which === 'ayuda') g.screens.help(() => {});

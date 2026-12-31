@@ -6,6 +6,7 @@ import { CARDS, isBurden } from '../content/cards.ts';
 import { STONES } from '../content/stones.ts';
 import { SCENARIO } from '../content/scenario.ts';
 import type { Stage } from '../render/stage.ts';
+import { nightPicture } from '../ui/art.ts';
 import type { Hud } from '../ui/hud.ts';
 
 type Of<K extends GameEvent['e']> = Extract<GameEvent, { e: K }>;
@@ -92,9 +93,9 @@ export class Director {
       case 'ecosAt': stage.echoes.set(e.at, s.ecosAt[e.at]); await this.look(e.at); audio.echo(); await tw.wait(0.45); break;
       case 'coins': this.view.coins += e.n; this.meters(s); audio.tap(); await tw.wait(0.12); break;
       case 'boost': audio.heal(); await tw.wait(0.2); break;
-      case 'card': audio.card(); if (e.found) { audio.heal(); await hud.showCard(e.id, 3.5); } else await hud.showCard(e.id, 0.95); break;
+      case 'card': audio.card(); if (e.found) { audio.heal(); await hud.showCard(e.id, 3.5); } else await hud.showCard(e.id, 1.25, 'propia'); break;
       case 'discard': case 'reshuffle': case 'redraw': audio.card(); await tw.wait(0.15); break;
-      case 'weakness': audio.unravel(); stage.dread = Math.max(stage.dread, 0.5); if (isBurden(e.id) && next?.e !== 'dawn' && s.hero.play.some((p) => p.id === e.id)) this.hint('debilidad', 'Te pesa hasta que la sueltas'); await hud.showCard(e.id, 3.2); break;
+      case 'weakness': audio.unravel(); stage.dread = Math.max(stage.dread, 0.5); if (isBurden(e.id) && next?.e !== 'dawn' && s.hero.play.some((p) => p.id === e.id)) this.hint('debilidad', 'Te pesa hasta que la sueltas'); await hud.showCard(e.id, 3.4, CARDS[e.id].type === 'adversidad' ? 'noche' : 'propia'); break;
       case 'shed': audio.heal(); await tw.wait(0.25); break;
       case 'soak': if (e.dead) audio.unravel(); else audio.hit(); stage.rig.shake(0.08); await tw.wait(0.3); break;
       case 'commit': audio.card(); await tw.wait(0.12); break;
@@ -118,7 +119,10 @@ export class Director {
       case 'encounter': if (this.away) this.home(); audio.card(); { const [x, y, z] = stage.world.nodes[this.here]; stage.rig.look(x + 1.9, y + 0.9, z - 0.2, { dist: 8.2, pitch: 0.5, yaw: 0.12, lag: 2.2 }); this.away = true; } await tw.wait(0.45); break;
       case 'story': await hud.read('', e.text); break;
       case 'tide': this.view.tide = e.tide; this.meters(s); audio.tide(); if (next?.e !== 'over') { void stage.raiseListener(s.act === 3 ? 1 : 0.42 * (e.tide / s.tideMax), 1.6); await tw.wait(0.4); } break;
-      case 'tideCard': { const c = tideCardById(e.id); if (this.away) this.home(); await hud.read(c.title, c.text, 'tidecard', c.rule); break; }
+      case 'tideCard': {
+        const c = tideCardById(e.id), born = c.effects.find((f) => f.k === 'spawn'); if (this.away) this.home(); audio.card();
+        await hud.night({ title: c.title, text: c.text, ...(c.rule ? { rule: c.rule } : {}), ...(born ? { foe: born.creature } : {}), picture: nightPicture(c) }); break;
+      }
       case 'act': {
         audio.toll(); const a = SCENARIO.acts[e.act];
         if (e.act === 3) { const [x, , z] = stage.world.listener; stage.rig.look(x, 2.6, z + 1, { dist: 17, pitch: 0.22, lag: 1.6 }); this.away = true; audio.voice('oyente'); stage.dread = 0.9; await stage.raiseListener(1, 3.4); }

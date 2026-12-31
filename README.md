@@ -41,13 +41,13 @@ npm run bake       # vuelve a esculpir modelos y mundo (solo si cambias tools/)
 | `src/app` | `director.ts` convierte eventos en cámara, animación y sonido. `game.ts` une todo. |
 | `src/render` | Escena, materiales, posproceso, bolsa, animación. |
 | `src/audio` | Música y efectos sintetizados en vivo. |
-| `src/ui` | Interfaz sobre la escena. |
+| `src/ui` | Interfaz sobre la escena. `card.ts` compone las cartas y `art.ts` dibuja sus ilustraciones y reversos. |
 | `tools` | Esculturas y mundo como código, que se hornean a `src/assets`. |
 | `dev` | Visores, capturas y partidas automáticas en el navegador. |
 
 ## Añadir contenido
 
-- **Carta:** su id en `CardId`, una entrada en `src/content/cards.ts`, su icono en `src/ui/icons.ts` y una copia en algún mazo.
+- **Carta:** su id en `CardId`, una entrada en `src/content/cards.ts`, su ilustración en `src/ui/art.ts` y una copia en algún mazo.
 - **Encuentro o carta de marea:** una entrada más en `src/content`. Los efectos disponibles están en `Effect` (`src/core/types.ts`).
 - **Criatura:** datos en `creatures.ts`, escultura en `tools/sculpt/figures.ts`, movimiento en `src/render/animate.ts`, voz en `src/audio/audio.ts`.
 - **Lugar:** datos en `locations.ts`, posición en `layout.ts`, edificio en `tools/world/places.ts`, y luego `npm run bake`.

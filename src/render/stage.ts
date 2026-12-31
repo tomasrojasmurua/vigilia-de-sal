@@ -251,13 +251,14 @@ export class Stage {
   setTilt(k: number) { this.post.uniforms.uTilt.value = k; }
 
   /** Retrato de busto para la interfaz. */
-  portrait(id: HeroId, size = 160): string {
+  portrait(id: HeroId | CreatureId, size = 160): string {
+    const foe = !(HEROES as string[]).includes(id), tall = id === 'zancuda' || id === 'doblador';
     const a = this.make(id), cam = new THREE.PerspectiveCamera(20, 1, 0.1, 10), s = new THREE.Scene(), rt = new THREE.WebGLRenderTarget(size, size, { samples: 4, type: THREE.UnsignedByteType });
     this.scene.remove(a.fig.mesh); s.add(a.fig.mesh); animate(id, a.fig, a.pose, 1.2); a.fig.mesh.rotation.y = 0.32; a.fig.mesh.updateMatrixWorld(true);
     const near = shared.uFogNear.value, far = shared.uFogFar.value, amt = shared.uFogAmount.value; shared.uFogNear.value = 900; shared.uFogFar.value = 999; shared.uFogAmount.value = 0;
     const k = new THREE.DirectionalLight(0xffc890, 2.6); k.position.set(1.6, 1.6, 2.2); const r = new THREE.DirectionalLight(0x7cc8c4, 2.4); r.position.set(-2, 1.4, -1.4);
     s.add(k, r, new THREE.HemisphereLight(0x8fb4b4, 0x2a1c14, 0.7)); s.background = new THREE.Color(0x0c1a1c);
-    cam.position.set(0, 1.08, 1.75); cam.lookAt(0, 1.02, 0);
+    if (foe) { const y = tall ? 1.45 : 0.85; cam.fov = 34; cam.updateProjectionMatrix(); cam.position.set(0, y + 0.1, tall ? 3.7 : 2.7); cam.lookAt(0, y, 0); } else { cam.position.set(0, 1.08, 1.75); cam.lookAt(0, 1.02, 0); }
     this.renderer.setRenderTarget(rt); this.renderer.clear(); this.renderer.render(s, cam);
     const px = new Uint8Array(size * size * 4); this.renderer.readRenderTargetPixels(rt, 0, 0, size, size, px); this.renderer.setRenderTarget(null);
     shared.uFogNear.value = near; shared.uFogFar.value = far; shared.uFogAmount.value = amt;

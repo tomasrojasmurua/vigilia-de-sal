@@ -7,7 +7,7 @@ import { LOCATIONS, LOC_IDS } from '../content/locations.ts';
 import { STONES, STONE_IDS } from '../content/stones.ts';
 import { SCENARIO } from '../content/scenario.ts';
 import type { Stage } from '../render/stage.ts';
-import { cardFace, cardMini, playToken } from './card.ts';
+import { cardFace, cardMini, flip, foeCard, nightCard, playToken } from './card.ts';
 import { button, el } from './dom.ts';
 import { icon, type IconId } from './icons.ts';
 
@@ -141,11 +141,23 @@ export class Hud {
     cards.scrollLeft = x;
   }
   /** Enseña una carta un momento, o hasta que se toque. */
-  showCard(id: CardId, seconds: number): Promise<void> {
+  showCard(id: CardId, seconds: number, back?: 'propia' | 'noche'): Promise<void> {
     return new Promise((done) => {
-      this.showPanel('cardshow', [cardFace(id)]); if (seconds < 1.5) this.veil.classList.remove('show');
+      this.showPanel('cardshow', [back ? flip(cardFace(id), back) : cardFace(id)]); if (seconds < 1.5) this.veil.classList.remove('show');
       const end = () => { clearTimeout(t); this.hidePanel(); done(); }, t = setTimeout(end, seconds * 1000); this.release = end;
     });
+  }
+  /** Vuelve una carta de la noche y espera un toque, o el tiempo de lectura. */
+  night(c: Parameters<typeof nightCard>[0]): Promise<void> {
+    return new Promise((done) => {
+      this.showPanel('cardshow', [flip(nightCard(c), 'noche')]);
+      const end = () => { clearTimeout(t); this.hidePanel(); done(); }, t = setTimeout(end, 3200 + (c.text.length + (c.rule?.length ?? 0)) * 48); this.release = end;
+    });
+  }
+  /** Carta de una criatura en juego. Se cierra con un toque. */
+  private foe(uid: number) {
+    const c = this.s?.creatures.find((x) => x.uid === uid); if (!c || this.s!.pending || this.root.classList.contains('busy')) return;
+    const box = el('div', 'tray show', [foeCard(c.type, c.hp)]); box.addEventListener('click', () => box.remove()); this.root.append(box);
   }
   private setAim(id: CardId | null) { if (this.aiming === id) return; this.aiming = id; this.say(id ? 'Elige dónde sonará' : ''); this.on.aim(id); }
   /** Toque en el mapa mientras se apunta un objeto. */
@@ -213,7 +225,7 @@ export class Hud {
     for (const [uid, e] of this.chips) if (!s.creatures.some((c) => c.uid === uid)) { e.remove(); this.chips.delete(uid); }
     for (const c of s.creatures) {
       let e = this.chips.get(c.uid); const d = CREATURES[c.type];
-      if (!e) { e = el('div', 'chip'); this.chips.set(c.uid, e); this.tagLayer.append(e); }
+      if (!e) { e = button('chip', '', () => this.foe(c.uid), d.name); this.chips.set(c.uid, e); this.tagLayer.append(e); }
       const key = `${c.hp}|${c.stun}|${c.loc === s.hero.loc}`; if (e.dataset.k === key) continue; e.dataset.k = key;
       e.className = `chip ${c.loc === s.hero.loc ? 'near' : ''}`;
       e.innerHTML = `<b>${d.name}${c.stun ? ' · cegado' : ''}</b><span>${'<i class="on"></i>'.repeat(c.hp)}${'<i></i>'.repeat(d.hp - c.hp)}</span>`;
@@ -228,7 +240,7 @@ export class Hud {
       const show = labels && (this.aiming !== null || (s.actions > 0 && !this.open && near.includes(l)));
       if (t.classList.contains('show') !== show) t.classList.toggle('show', show);
       if (!show) continue;
-      const p = stage.nodeOnScreen(l, -0.1), x = Math.max(70, Math.min(W - 70, p.x)); let y = Math.max(104, Math.min(H - (x < 330 ? 184 : 142), p.y));
+      const p = stage.nodeOnScreen(l, -0.1), x = Math.max(70, Math.min(W - 70, p.x)); let y = Math.max(104, Math.min(H - (x < 330 ? 194 : 142), p.y));
       // Un destino fuera de cuadro queda como pestaña en el borde, y ninguna tapa a otra.
       const edge = Math.abs(x - p.x) > 24 || p.y > H - 118;
       for (const q of placed) if (Math.abs(q.x - x) < 130 && Math.abs(q.y - y) < 46) y = q.y - 46 > 90 ? q.y - 46 : q.y + 46;

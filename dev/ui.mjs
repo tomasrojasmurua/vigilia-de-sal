@@ -3,19 +3,22 @@ import { createRequire } from 'node:module';
 const { chromium } = createRequire('/opt/node22/lib/node_modules/')('playwright');
 const which = process.argv[2];
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-const p = await b.newPage({ viewport: { width: 844, height: 390 } });
+const p = await b.newPage({ viewport: which === 'lleno' ? { width: 740, height: 360 } : { width: 844, height: 390 } });
 p.on('console', (m) => m.type() === 'error' && console.log('CONSOLA', m.text().slice(0, 600))); p.on('pageerror', (e) => console.log('ERROR', e.stack?.slice(0, 500)));
 await p.goto('http://localhost:5199/'); await p.getByText('Comenzar').waitFor({ timeout: 40000 });
 await p.evaluate(async (which) => {
-  const g = window.game, E = await import('/src/core/engine.ts'); g.prefs.hints = ['mover', 'investigar', 'insistir', 'ruido', 'llega', 'noche', 'fin', 'acto1', 'mano', 'reforzar', 'debilidad', 'acto2', 'acto3'];
+  const g = window.game, E = await import('/src/core/engine.ts'); g.prefs.hints = ['mover', 'investigar', 'insistir', 'ruido', 'llega', 'noche', 'sigue', 'provoca', 'fin', 'acto1', 'mano', 'reforzar', 'debilidad', 'acto2', 'acto3'];
   Object.defineProperty(g.stage.tw, 'rate', { get: () => 12, set: () => {} }); g.stage.adapt = () => {};
   const s = E.newGame('bautista', 'vigilia', 5);
-  Object.assign(s, { act: 3, tide: 11, tolls: 3, lamps: { faro: 2, capilla: 2, socavon: 2 }, actions: 2, creatures: [{ uid: 1, type: 'doblador', loc: 'salar', hp: 3, stun: 0 }, { uid: 2, type: 'velo', loc: 'salar', hp: 1, stun: 1 }] });
+  Object.assign(s, { act: 3, tide: 11, tolls: 3, lamps: { faro: 2, capilla: 2, socavon: 2 }, actions: 2, creatures: [{ uid: 1, type: 'doblador', loc: 'salar', hp: 3, stun: 0 }, { uid: 2, type: 'velo', loc: 'salar', hp: 1, stun: 0 }], stage: 2 });
   Object.assign(s.hero, { loc: 'salar', hp: 5, luc: 2, ecos: 3, coins: 4, hand: ['nooigo', 'martillo', 'vendas', 'reloj', 'tirosal', 'caracola'], play: [{ id: 'caja', uses: 2, hp: 0, luc: 0 }, { id: 'perro', uses: 0, hp: 2, luc: 1 }, { id: 'insomnio', uses: 0, hp: 0, luc: 0 }] });
-  if (which === 'test') s.pending = { kind: 'test', test: { attr: 'temple', diff: 1 }, dice: ['luz', 'sal', 'ojo', 'sal'], source: { t: 'toll' }, freeRerolls: 0 };
-  if (which === 'fin') { s.over = 'victoria'; }
+  if (which === 'test') s.pending = { kind: 'test', cast: true, added: 0, committed: [], test: { attr: 'temple', diff: 1 }, dice: ['luz', 'sal', 'ojo', 'sal'], source: { t: 'toll' }, freeRerolls: 0 };
+  if (which === 'prep') s.pending = { kind: 'test', cast: false, added: 1, committed: [], test: { attr: 'temple', diff: 2 }, dice: [], source: { t: 'tide', id: 'coro' }, freeRerolls: 0 };
+  if (which === 'lleno') { s.act = 2; s.lamps = {}; s.hero.loc = 'capilla'; s.creatures.forEach((c) => { c.loc = 'capilla'; }); s.hero.hand = ['nooigo', 'martillo', 'vendas', 'reloj', 'pulso', 'fe', 'instinto', 'oido']; }
+  if (which === 'dados') s.pending = { kind: 'test', cast: true, added: 5, committed: [], test: { attr: 'temple', diff: 2 }, dice: ['luz', 'sal', 'ojo', 'sal', 'luz', 'sal', 'ojo', 'luz', 'luz'], source: { t: 'toll' }, freeRerolls: 0 };
+  if (which === 'fin') { s.stats.xp = 4; s.over = 'victoria'; }
   await g.begin(s, false); g.stage.rig.snap();
-  if (which === 'marea') void g.hud.read('Patas en la niebla', 'Algo muy alto cruza la vía sin tocarla.', 'tidecard');
+  if (which === 'marea') void g.hud.read('Patas en la niebla', 'Algo muy alto cruza la vía sin tocarla.', 'tidecard', 'Vigor 2 o pierdes 2 de cuerpo');
   if (which === 'menu') document.querySelector('[aria-label="Menú"]').click();
   if (which === 'ayuda') g.screens.help(() => {});
   if (which === 'item') document.querySelector('[aria-label="Caja de música"]').click();
@@ -23,7 +26,9 @@ await p.evaluate(async (which) => {
   if (which === 'mano') document.querySelectorAll('.mini')[1].click();
   if (which === 'debilidad') void g.hud.showCard('insomnio', 30);
   if (which === 'fin') { g.hud.show(false); g.screens.end('victoria', s, () => {}, () => {}); }
-  if (which === 'mazo') { await g.choose(); }
+  if (['mazo', 'mejora', 'cambio', 'elige'].includes(which)) { localStorage.setItem('vigilia.diario', JSON.stringify({ ines: { xp: 3, scarHp: 1 } })); await g.choose(); }
 }, which);
-if (which === 'mazo') { await p.waitForTimeout(600); await p.getByText('Ver mazo').click(); }
+if (['mazo', 'mejora', 'cambio'].includes(which)) { await p.waitForTimeout(600); await p.getByText('Mazo', { exact: true }).click(); }
+if (['mejora', 'cambio'].includes(which)) await p.getByText('Farol de carburo').click();
+if (which === 'cambio') await p.getByText('Cambiar por otra').click();
 await p.waitForTimeout(1500); await p.screenshot({ path: `.shots/ui-${which}.png` }); await b.close();

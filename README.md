@@ -12,7 +12,12 @@ Puerto Ánimas, 1927. El mar se retiró anoche y no volvió. Mundo, personajes, 
 
 Las criaturas van hacia el ruido. Atacar hace ruido, los ojos en los dados hacen ruido, y tú puedes hacerlo en otra parte a propósito.
 
-Cada investigador tiene un mazo de 20 cartas propias y dos debilidades. Los **apoyos** cuestan fichas y se quedan en juego, los **sucesos** se usan una vez, y las **debilidades** actúan solas al robarlas. En una prueba puedes descartar cartas de la mano para sumar dados.
+Cada investigador tiene un mazo de 20 cartas y dos debilidades. Los **apoyos** se quedan en juego, los **sucesos** se usan una vez, las **pericias** se comprometen en las pruebas, y las **debilidades** actúan solas al robarlas.
+
+- **Pruebas:** antes de lanzar los dados puedes comprometer cartas con el símbolo de la prueba. Cada símbolo suma un dado.
+- **Criaturas:** la que está en tu lugar te traba. Todo lo que no sea atacar o zafarte te cuesta un golpe, y si te vas te sigue.
+- **Marea:** sube cada noche y cambia el pueblo al cruzar dos marcas. Cada noche trae una carta: criaturas, sucesos del pueblo o adversidades que hay que superar.
+- **Entre partidas:** la experiencia mejora cartas, el mazo se puede cambiar, y caer deja cicatrices. Se guarda en el navegador (`src/core/diary.ts`).
 
 ## Desarrollo
 

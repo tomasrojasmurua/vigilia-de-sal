@@ -1,6 +1,6 @@
-import { canInsist, canPlay, encounterById, isLegal, matching, objectiveReady, poolFor } from '../core/engine.ts';
+import { canInsist, canPlay, chance, encounterById, engagedWith, isLegal, matching, objectiveReady, poolFor, tideCardById } from '../core/engine.ts';
 import type { Action, Attr, CardId, GameState, LocId } from '../core/types.ts';
-import { CARDS } from '../content/cards.ts';
+import { CARDS, isBurden } from '../content/cards.ts';
 import { CREATURES } from '../content/creatures.ts';
 import { HEROES } from '../content/heroes.ts';
 import { LOCATIONS, LOC_IDS } from '../content/locations.ts';
@@ -11,6 +11,9 @@ import { button, el } from './dom.ts';
 import { icon, type IconId } from './icons.ts';
 
 export interface HudHandlers { act: (a: Action) => void; menu: () => void; aim: (card: CardId | null) => void; deny: () => void }
+
+const percent = (p: number) => `${Math.round(p * 100)}%`;
+const danger = (t: keyof typeof CREATURES) => CREATURES[t].hitHp + CREATURES[t].hitLuc;
 
 /** Interfaz de partida. Dibuja a partir del estado y solo ofrece lo que se puede hacer ahora. */
 export class Hud {
@@ -54,7 +57,7 @@ export class Hud {
     if (this.coins.dataset.k !== String(v.coins)) { this.coins.dataset.k = String(v.coins); this.coins.innerHTML = `${icon('ficha')}<b>${v.coins}</b>`; this.coins.setAttribute('aria-label', `${v.coins} fichas`); this.bump(this.coins); }
     const tk = `${v.tide}/${s.tideMax}`;
     if (this.tide.dataset.k !== tk) {
-      this.tide.dataset.k = tk; this.tide.innerHTML = Array.from({ length: s.tideMax }, (_, i) => `<i class="${i < v.tide ? 'on' : ''}"></i>`).join('');
+      this.tide.dataset.k = tk; this.tide.innerHTML = Array.from({ length: s.tideMax }, (_, i) => `<i class="${i < v.tide ? 'on' : ''} ${SCENARIO.tides.some((t) => Math.ceil(s.tideMax * t.at) === i + 1) ? 'mark' : ''}"></i>`).join('');
       this.tide.setAttribute('aria-label', `Marea ${v.tide} de ${s.tideMax}`); this.tide.classList.toggle('low', s.tideMax - v.tide <= 4); this.bump(this.tide);
     }
   }
@@ -78,22 +81,29 @@ export class Hud {
     if (busy || s.pending || s.over || this.aiming) return;
     const add = (id: IconId, label: string, a: Action, cls = '', sub = '') => this.acts.append(button(`act ${cls}`, `${icon(id)}<span>${label}${sub}</span>`, () => this.on.act(a)));
     const dice = (attr: Attr, k: Parameters<typeof poolFor>[2]) => `<em>${poolFor(s, attr, k)}${icon('luz')}</em>`;
+    const odds = (attr: Attr, k: Parameters<typeof poolFor>[2], diff: number) => `<em>${percent(chance(poolFor(s, attr, k), diff))}</em>`;
     const foes = s.creatures.filter((c) => c.loc === s.hero.loc).sort((a, b) => a.hp - b.hp);
+    // Con criaturas encima, lo que no sea atacar o zafarse provoca un golpe: la garra lo avisa.
+    const bound = engagedWith(s).sort((a, b) => danger(b.type) - danger(a.type)), risk = bound.length ? 'risk' : '';
+    this.root.classList.toggle('bound', !!bound.length);
     if (s.actions > 0) {
-      if (foes[0]) add('vigor', 'Atacar', { a: 'attack', uid: foes[0].uid }, 'hot', dice('vigor', 'attack'));
-      if (objectiveReady(s)) add('goal', SCENARIO.acts[s.act].button, { a: 'objective' }, 'gold', s.act === 1 ? '' : dice('temple', s.act === 2 ? 'lamp' : 'toll'));
-      if (isLegal(s, { a: 'search' })) add('search', 'Investigar', { a: 'search' }, '', dice('ingenio', 'search'));
+      if (foes[0]) add('vigor', 'Atacar', { a: 'attack', uid: foes[0].uid }, 'hot', odds('vigor', 'attack', CREATURES[foes[0].type].fight));
+      if (bound[0]) add('zafarse', 'Zafarse', { a: 'evade', uid: bound[0].uid }, '', odds('ingenio', 'slip', CREATURES[bound[0].type].evade));
+      if (objectiveReady(s)) add('goal', SCENARIO.acts[s.act].button, { a: 'objective' }, `gold ${risk}`, s.act === 1 ? '' : dice('temple', s.act === 2 ? 'lamp' : 'toll'));
+      if (isLegal(s, { a: 'search' })) add('search', 'Investigar', { a: 'search' }, risk, odds('ingenio', 'search', LOCATIONS[s.hero.loc].diff));
       const sp = LOCATIONS[s.hero.loc].special;
-      if (sp && isLegal(s, { a: 'special' })) add('special', sp.label, { a: 'special' }, '', sp.cost ? `<em>−${sp.cost}${icon('eco')}</em>` : '');
+      if (sp && isLegal(s, { a: 'special' })) add('special', sp.label, { a: 'special' }, risk, sp.cost ? `<em>−${sp.cost}${icon('eco')}</em>` : '');
     }
     const end = button(`act end ${s.actions ? '' : 'gold'}`, `${icon('end')}<span>Terminar</span><div class="left">${Array.from({ length: Math.max(3, s.actions) }, (_, i) => `<i class="${i < s.actions ? 'on' : ''}"></i>`).join('')}</div>`, () => this.on.act({ a: 'end' }), `Terminar la ronda. Quedan ${s.actions} acciones`);
     this.acts.append(end);
+    this.fan.classList.toggle('tight', this.acts.childElementCount > 5 && s.hero.hand.length > 5);
   }
   private renderCards(s: GameState, busy: boolean) {
-    const testing = s.pending?.kind === 'test' ? s.pending.test.attr : null;
-    // Abanico: en tu turno abre la mano; en una prueba, tocar una carta que sirve la descarta para reforzar.
+    const test = s.pending?.kind === 'test' ? s.pending : null, testing = test?.test.attr ?? null;
+    this.fan.classList.toggle('many', s.hero.hand.length > 5); this.root.classList.toggle('cast', !!test?.cast);
+    // Abanico: en tu turno abre la mano; en una prueba, tocar una carta que sirve la compromete antes de lanzar.
     this.fan.replaceChildren(...s.hero.hand.map((id, i) => {
-      const good = testing ? matching(id, testing) > 0 : !s.pending && canPlay(s, id);
+      const good = testing ? !test!.cast && matching(id, testing) > 0 : !s.pending && canPlay(s, id);
       return cardMini(id, good ? 'good' : '', () => { if (busy) return; if (testing) { if (good) this.on.act({ a: 'commit', i }); else this.on.deny(); } else this.openTray(i); });
     }));
     if (!s.hero.hand.length && !testing) this.fan.append(button('mini empty', icon('mano'), () => { if (!busy) this.openTray(-1); }, 'Abrir mano'));
@@ -107,20 +117,24 @@ export class Hud {
     if (c.soak) this.tip.append(el('p', 'soaks', [], `${icon('hp')}${p.hp} ${icon('luc')}${p.luc}`));
     if (s.pending) return;
     if (c.use) { const b = button('small', c.daily && !p.uses ? 'Usado esta ronda' : 'Usar', () => { if (c.aim) { this.setAim(id); this.render(this.s!, false); } else { this.open = null; this.on.act({ a: 'use', card: id }); } }); b.disabled = p.uses < 1; this.tip.append(b); }
-    if (c.dawn) { const b = button('small', `Soltar: 1 acción y ${c.cost}${icon('ficha')}`, () => { this.open = null; this.on.act({ a: 'shed', card: id }); }); b.disabled = !isLegal(s, { a: 'shed', card: id }); this.tip.append(b); }
+    if (isBurden(id)) { const b = button('small', `Soltar: 1 acción y ${c.cost}${icon('ficha')}`, () => { this.open = null; this.on.act({ a: 'shed', card: id }); }); b.disabled = !isLegal(s, { a: 'shed', card: id }); this.tip.append(b); }
   }
   private openTray(i: number) { this.picked = i; this.open = null; this.tray.classList.add('show'); this.render(this.s!, false); this.tray.querySelector('.picked')?.scrollIntoView({ inline: 'center', block: 'nearest' }); }
   closeTray() { this.tray.classList.remove('show'); this.picked = -1; }
   private drawTray() {
     const s = this.s!, h = s.hero, x = this.tray.querySelector('.cards')?.scrollLeft ?? 0;
-    const go = (a: Action, html: string) => { const b = button('choice', html, () => { this.closeTray(); this.on.act(a); }); b.disabled = !isLegal(s, a); return b; };
+    const bound = engagedWith(s).length > 0;
+    const go = (a: Action, html: string, safe = false) => { const b = button(`choice ${bound && !safe ? 'risk' : ''}`, html, () => { this.closeTray(); this.on.act(a); }); b.disabled = !isLegal(s, a); return b; };
     const cards = el('div', 'cards', h.hand.map((id, i) => cardFace(id, { cls: `${i === this.picked ? 'picked' : ''} ${canPlay(s, id) ? '' : 'dim'}`, onTap: () => { this.picked = i; this.drawTray(); } })));
     const id = h.hand[this.picked], c = id && CARDS[id], main = el('div', 'row');
     if (c) {
-      const b = go({ a: 'play', i: this.picked }, `<span>Jugar</span><em>−${c.cost}${icon('ficha')}${c.fast ? '' : ' · 1 acción'}</em>`); b.classList.add('gold'); main.append(b);
+      if (c.type === 'pericia') main.append(el('small', 'why', ['Se compromete en una prueba']));
+      else {
+      const b = go({ a: 'play', i: this.picked }, `<span>Jugar</span><em>−${c.cost}${icon('ficha')}${c.fast ? '' : ' · 1 acción'}</em>`, c.fast || c.foe); b.classList.add('gold'); main.append(b);
       if (b.disabled) main.append(el('small', 'why', [c.cost > h.coins ? 'Te faltan fichas' : c.foe && !s.creatures.some((q) => q.loc === h.loc) ? 'Necesita una criatura aquí' : 'Sin acciones']));
+      }
     } else main.append(el('small', 'why', [h.hand.length ? 'Toca una carta' : 'No tienes cartas en la mano']));
-    this.tray.replaceChildren(el('div', 'row', [go({ a: 'draw' }, `<span>Robar carta</span><em>1 acción</em>`), go({ a: 'coin' }, `<span>Pedir ficha</span><em>1 acción</em>`), s.canRedraw ? go({ a: 'redraw' }, '<span>Cambiar mano</span>') : null, button('round', '✕', () => this.closeTray(), 'Cerrar')]), cards, main);
+    this.tray.replaceChildren(el('div', 'row', [go({ a: 'draw' }, `<span>Robar carta</span><em>1 acción</em>`), go({ a: 'coin' }, `<span>Pedir ficha</span><em>1 acción</em>`), s.canRedraw ? go({ a: 'redraw' }, '<span>Cambiar mano</span>', true) : null, button('round', '✕', () => this.closeTray(), 'Cerrar')]), cards, main);
     cards.scrollLeft = x;
   }
   /** Enseña una carta un momento, o hasta que se toque. */
@@ -151,6 +165,14 @@ export class Hud {
       ]);
       return;
     }
+    const title = p.source.t === 'tide' ? tideCardById(p.source.id).title : '';
+    if (!p.cast) {
+      // Antes de lanzar: probabilidad actual y cartas por comprometer.
+      const n = poolFor(s, p.test.attr, p.source.t) + p.added;
+      this.showPanel('test', [el('div', 'sum odds', [title ? el('small', 'why', [title]) : ''], `<b>${percent(chance(n, p.test.diff))}</b><small>${icon(p.test.attr)}${n} dados · ${p.test.diff}${icon('luz')}</small>`),
+        button('choice gold', '<span>Lanzar</span>', () => this.on.act({ a: 'cast' }), `Lanzar ${n} dados`)]);
+      return;
+    }
     const hits = p.dice.filter((d) => d === 'luz').length, blanks = p.dice.filter((d) => d === 'sal').length, ok = hits >= p.test.diff, free = p.freeRerolls > 0;
     const insist = button('choice', `<span>Insistir</span><em>${free ? 'gratis' : `−1${icon('luc')}`}</em>`, () => this.on.act({ a: 'insist' }), `Insistir: repite ${blanks} dados ${free ? 'gratis' : 'por 1 de lucidez'}`);
     insist.disabled = !canInsist(s);
@@ -159,10 +181,10 @@ export class Hud {
   private showPanel(cls: string, kids: HTMLElement[]) { this.panel.className = `panel show ${cls}`; this.panel.replaceChildren(...kids); this.veil.classList.toggle('show', cls !== 'test'); this.root.classList.toggle('testing', cls === 'test'); }
   hidePanel() { this.panel.className = 'panel'; this.root.classList.remove('testing'); this.veil.classList.remove('show'); this.release = null; }
   /** Muestra un texto y espera un toque, o el tiempo de lectura. */
-  read(title: string, text: string, cls = ''): Promise<void> {
+  read(title: string, text: string, cls = '', rule = ''): Promise<void> {
     return new Promise((done) => {
-      this.showPanel(`note ${cls}`, [title ? el('h3', '', [title]) : el('span'), el('p', '', [text]), el('div', 'go')]);
-      const end = () => { clearTimeout(t); this.hidePanel(); done(); }, t = setTimeout(end, 2600 + text.length * 48); this.release = end;
+      this.showPanel(`note ${cls}`, [title ? el('h3', '', [title]) : el('span'), el('p', '', [text]), rule ? el('p', 'rule', [rule]) : el('span'), el('div', 'go')]);
+      const end = () => { clearTimeout(t); this.hidePanel(); done(); }, t = setTimeout(end, 2600 + (text.length + rule.length) * 48); this.release = end;
     });
   }
   say(text: string) { this.hint.textContent = text; this.hint.classList.toggle('show', !!text); }

@@ -24,5 +24,8 @@ await open(0); await tapText('Pedir ficha'); await want('ficha', (s) => s.coins 
 await open(0); await p.getByLabel('Cerrar', { exact: true }).tap(); await want('cerrar', () => true);
 await p.locator('.act', { hasText: 'Investigar' }).tap(); await p.waitForTimeout(200); await ready();
 await want('prueba', (s) => s.pending === 'test');
-const n = (await st()).hand.length; await p.locator('.mini.good').first().tap({ position: { x: 14, y: 40 } }); await p.waitForTimeout(200); await ready(); await want('reforzar', (s) => s.hand.length <= n);
+const n = (await st()).hand.length; await p.locator('.mini.good').first().tap({ position: { x: 14, y: 40 } }); await p.waitForTimeout(200); await ready(); await want('comprometer', (s) => s.hand.length === n - 1 && s.pending === 'test');
+await p.getByText('Lanzar', { exact: true }).tap(); await p.waitForTimeout(200); await ready();
+if ((await st()).pending) { await p.getByText('Aceptar', { exact: true }).tap(); await p.waitForTimeout(200); await ready(); }
+await want('resolver', (s) => !s.pending);
 await b.close(); console.log(bad ? `${bad} fallos` : 'todo bien'); process.exit(bad ? 1 : 0);

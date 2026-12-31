@@ -1,5 +1,6 @@
-import type { Difficulty, GameState, HeroId, Outcome } from '../core/types.ts';
+import type { CardId, Difficulty, GameState, HeroId, Outcome } from '../core/types.ts';
 import { HEROES, HERO_IDS } from '../content/heroes.ts';
+import { DECK_SIZE, swap, swapsFor, upgrade, upgradeFor, type Page } from '../core/diary.ts';
 import { CARDS, DECKS } from '../content/cards.ts';
 import { SCENARIO } from '../content/scenario.ts';
 import type { Quality } from '../render/stage.ts';
@@ -18,28 +19,46 @@ export class Screens {
     this.put('title', [el('h1', '', ['Vigilia de Sal']), el('p', '', ['El mar se fue anoche. Algo quedó escuchando.']),
       el('div', 'row', [o.save ? button('big gold', 'Continuar', o.onContinue) : null, button(`big ${o.save ? '' : 'gold'}`, o.save ? 'Nueva noche' : 'Comenzar', o.onNew)])]);
   }
-  choose(o: { onFocus: (h: HeroId) => void; onStart: (h: HeroId, d: Difficulty) => void; onBack: () => void }): (h: HeroId) => void {
-    let hero: HeroId = 'ines', diff: Difficulty = 'calma';
+  choose(o: { hero: HeroId; diff: Difficulty; page: (h: HeroId) => Page; onPage: (h: HeroId, p: Page) => void; onFocus: (h: HeroId) => void; onStart: (h: HeroId, d: Difficulty) => void; onBack: () => void }): (h: HeroId) => void {
+    let hero = o.hero, diff = o.diff;
     const card = el('div', 'sheet'), modes = el('div', 'modes'), names: Record<Difficulty, string> = { calma: 'Calma', vigilia: 'Vigilia', naufragio: 'Naufragio' };
     const draw = () => {
-      const h = HEROES[hero];
+      const h = HEROES[hero], p = o.page(hero);
       card.replaceChildren(el('h2', '', [h.name]), el('h4', '', [h.role]), el('p', 'line', [h.line]),
-        el('div', 'stats', [], `<span class="hp">${icon('hp')}${h.hp}</span><span class="luc">${icon('luc')}${h.luc}</span><span>${icon('vigor')}${h.attrs.vigor}</span><span>${icon('ingenio')}${h.attrs.ingenio}</span><span>${icon('temple')}${h.attrs.temple}</span>`),
+        el('div', 'stats', [], `<span class="hp">${icon('hp')}${h.hp - p.scarHp}</span><span class="luc">${icon('luc')}${h.luc - p.scarLuc}</span><span>${icon('vigor')}${h.attrs.vigor}</span><span>${icon('ingenio')}${h.attrs.ingenio}</span><span>${icon('temple')}${h.attrs.temple}</span>${p.xp ? `<span class="xp">${icon('mejora')}${p.xp}</span>` : ''}`),
+        p.scarHp + p.scarLuc ? el('p', 'scars', [`Cicatrices: ${[p.scarHp ? `${p.scarHp} de cuerpo` : '', p.scarLuc ? `${p.scarLuc} de lucidez` : ''].filter(Boolean).join(' y ')}`]) : '',
         el('p', '', [h.power]));
       modes.replaceChildren(...(Object.keys(names) as Difficulty[]).map((d) => { const b = button(d === diff ? 'on' : '', names[d], () => { diff = d; draw(); }); b.setAttribute('aria-pressed', String(d === diff)); return b; }));
     };
     const pick = (h: HeroId) => { hero = h; draw(); o.onFocus(h); };
     const turn = (n: number) => pick(HERO_IDS[(HERO_IDS.indexOf(hero) + n + HERO_IDS.length) % HERO_IDS.length]!);
     this.put('choose', [el('div', 'nav', [button('round', '✕', o.onBack, 'Volver'), button('round', '‹', () => turn(-1), 'Anterior'), button('round', '›', () => turn(1), 'Siguiente')]),
-      el('div', 'side', [card, modes, el('div', 'row', [button('big', 'Ver mazo', () => this.deck(hero)), button('big gold', 'Velar', () => o.onStart(hero, diff))])])]);
+      el('div', 'side', [card, modes, el('div', 'row', [button('big', 'Mazo', () => this.deck(hero, o.page(hero), (p) => { o.onPage(hero, p); draw(); })), button('big gold', 'Velar', () => o.onStart(hero, diff))])])]);
     pick(hero);
     return pick;
   }
-  /** Mazo del investigador, por encima de la elección. */
-  private deck(hero: HeroId) {
-    const d = DECKS[hero], order = { apoyo: 0, suceso: 1, debilidad: 2 }, ids = [...new Set([...d.cards, d.weakness])].sort((a, b) => order[CARDS[a].type] - order[CARDS[b].type]);
-    const e = el('div', 'screen deck', [el('div', 'grid', ids.map((id) => cardFace(id, { count: d.cards.filter((c) => c === id).length }))), button('big gold', 'Cerrar', () => e.remove())]);
-    this.root.append(e);
+  /** Mazo del investigador: ver, cambiar y mejorar cartas. */
+  private deck(hero: HeroId, page: Page, save: (p: Page) => void) {
+    const order = { apoyo: 0, suceso: 1, pericia: 2, debilidad: 3, adversidad: 4 };
+    const byType = (ids: CardId[]) => [...new Set(ids)].sort((a, b) => order[CARDS[a].type] - order[CARDS[b].type]);
+    const e = el('div', 'screen deck'), grid = el('div', 'grid');
+    const change = (p: Page) => { if (p !== page) { page = p; save(p); } list(); };
+    const bar = (title: string, back: () => void, label: string) => el('div', 'deckbar', [el('h3', '', [title]), el('span', 'xp', [], `${icon('mejora')}${page.xp} de experiencia`), button('big gold', label, back)]);
+    let top = 0;
+    const list = () => {
+      grid.replaceChildren(...byType([...page.deck, DECKS[hero].weakness]).map((id) => cardFace(id, { count: page.deck.filter((c) => c === id).length, onTap: CARDS[id].type === 'debilidad' ? undefined : () => { top = grid.scrollTop; one(id); } })));
+      e.replaceChildren(bar(`${DECK_SIZE} cartas`, () => e.remove(), 'Listo'), grid); grid.scrollTop = top;
+    };
+    const one = (id: CardId) => {
+      const up = upgradeFor(page, id), swaps = swapsFor(page, hero, id), side = el('div', 'side2');
+      if (up) { const b = button('big gold', `Mejorar · ${up.xp} de experiencia`, () => change(upgrade(page, id))); b.disabled = !up.ok; side.append(b); }
+      if (swaps.length) side.append(button('big', 'Cambiar por otra', () => {
+        e.replaceChildren(bar(`En lugar de ${CARDS[id].name}`, list, 'Cancelar'), el('div', 'grid', byType(swaps).map((c) => cardFace(c, { onTap: () => change(swap(page, hero, id, c)) }))));
+      }));
+      if (!up && !swaps.length) side.append(el('p', 'why', [CARDS[id].hero ? 'Es una carta propia. Siempre va contigo.' : 'Ya está mejorada.']));
+      e.replaceChildren(bar(CARDS[id].name, list, 'Volver'), el('div', 'step', [cardFace(id), up ? cardFace(up.id, { cls: up.ok ? '' : 'dim' }) : '', side]));
+    };
+    list(); this.root.append(e);
   }
   menu(o: { muted: boolean; quality: Quality; onMute: () => boolean; onQuality: (q: Quality) => void; onHelp: () => void; onQuit: () => void; onClose: () => void }) {
     const snd = button('big', o.muted ? 'Sonido: no' : 'Sonido: sí', () => { snd.textContent = o.onMute() ? 'Sonido: no' : 'Sonido: sí'; });
@@ -50,19 +69,20 @@ export class Screens {
   help(onClose: () => void) {
     const row = (i: Parameters<typeof icon>[0], t: string) => el('li', '', [el('span', '', [], icon(i)), el('p', '', [t])]);
     this.put('help', [el('ul', '', [
-      row('luz', 'Cada luz en los dados es un acierto; cada ojo hace ruido. Insistir repite los dados vacíos y cuesta 1 de lucidez.'),
-      row('mano', 'Jugar una carta cuesta fichas y una acción. En una prueba, descarta cartas con su símbolo para sumar dados.'),
+      row('luz', 'Cada luz es un acierto; cada ojo hace ruido. Antes de lanzar, compromete cartas con el símbolo de la prueba. Después puedes insistir por 1 de lucidez.'),
+      row('mano', 'Jugar una carta cuesta fichas y una acción. Las pericias no se juegan: se comprometen en las pruebas.'),
       row('farol', 'Los apoyos se quedan contigo: dos en las manos, y uno en cuerpo, amuleto y compañía. Los sucesos se usan una vez.'),
-      row('apagada', 'Las debilidades llegan solas al robar. Algunas pesan cada amanecer hasta que las sueltas.'),
+      row('apagada', 'Las debilidades llegan al robar y las adversidades, de noche. Algunas te pesan hasta que las sueltas.'),
       row('noise', 'De noche, las criaturas van al lugar más ruidoso. En silencio, se quedan quietas. El Velo te sigue siempre.'),
-      row('vigor', 'Una criatura que llega a tu lado golpea la noche siguiente. Ataca, o muévete para escabullirte.'),
+      row('vigor', 'Una criatura en tu lugar te traba. Todo lo que no sea atacar o zafarte te cuesta un golpe, y si te vas te sigue.'),
       row('end', 'Tienes 3 acciones. Cada amanecer recibes 1 carta y 1 ficha. Si agotas el mazo, sube la marea.'),
-      row('goal', 'Reúne ecos, enciende tres luces y tañe la campana antes de que la marea se complete.'),
+      row('goal', 'Cumple los tres actos antes de que suba la marea. Cada noche da experiencia para mejorar tu mazo; caer deja cicatrices.'),
     ]), button('big gold', 'Entendido', onClose)]);
   }
   end(outcome: Outcome, s: GameState, onAgain: () => void, onTitle: () => void) {
     const t = SCENARIO.endings[outcome];
     this.put(`end ${outcome === 'victoria' ? 'win' : ''}`, [el('h1', '', [t.title]), el('p', '', [t.text]), el('p', 'tally', [`Rondas ${s.round} · Criaturas deshechas ${s.stats.slain} · Insistencias ${s.stats.insisted}`]),
+      el('div', 'gain', [el('span', '', [`+${s.stats.xp} de experiencia`]), outcome === 'cuerpo' || outcome === 'mente' ? el('span', 'scars', [`Cicatriz de ${outcome === 'cuerpo' ? 'cuerpo' : 'lucidez'}`]) : '']),
       el('div', 'row', [button('big gold', 'Otra noche', onAgain), button('big', 'Inicio', onTitle)])]);
   }
 }

@@ -1,5 +1,6 @@
 import { Audio } from '../audio/audio.ts';
 import { dispatch, isLegal, newGame, objectiveReady } from '../core/engine.ts';
+import { pageOf, settle } from '../core/diary.ts';
 import type { Action, CardId, GameState, HeroId } from '../core/types.ts';
 import { HEROES } from '../content/heroes.ts';
 import { LOCATIONS, LOC_IDS } from '../content/locations.ts';
@@ -73,9 +74,11 @@ export class Game {
     await this.stage.fade(0, 0.35); this.leave();
     this.stage.showLineup(true); this.stage.setTilt(0.35); void this.stage.raiseListener(0);
     let first = true;
+    const diary = storage.diary();
     const pick = this.screens.choose({
+      hero: this.prefs.hero ?? 'ines', diff: this.prefs.diff ?? 'calma', page: (h) => pageOf(diary, h), onPage: (h, p) => { diary[h] = p; storage.saveDiary(diary); this.audio.card(); },
       onFocus: (h) => { const p = this.stage.lineup.get(h)!.fig.mesh.position; this.stage.rig.look(p.x + 0.72, p.y + 0.72, p.z, { dist: 4.3, pitch: 0.14, yaw: 0.05, lag: 3 }); if (first) { this.stage.rig.snap(); first = false; } else this.audio.tap(); },
-      onStart: (h, d) => { this.audio.toll(0.6); void this.begin(newGame(h, d, (Math.random() * 2 ** 31) | 0), true); },
+      onStart: (h, d) => { this.audio.toll(0.6); this.prefs.hero = h; this.prefs.diff = d; storage.savePrefs(this.prefs); void this.begin(newGame(h, d, (Math.random() * 2 ** 31) | 0, pageOf(diary, h)), true); },
       onBack: () => { void this.stage.fade(0, 0.3).then(() => { this.title(); return this.stage.fade(1, 0.6); }); },
     });
     this.onLineup = pick;
@@ -99,7 +102,7 @@ export class Game {
     if (intro) { this.stage.focus(s.hero.loc, { lag: 0.5 }); for (const t of SCENARIO.intro) await this.hud.read('', t); }
     this.stage.focus(s.hero.loc, { lag: 2 });
     this.busy = false; this.refresh();
-    if (s.pending?.kind === 'test') await this.stage.dice.roll(s.pending.dice, () => this.audio.die());
+    if (s.pending?.kind === 'test' && s.pending.cast) await this.stage.dice.roll(s.pending.dice, () => this.audio.die());
     this.hint('mano', 'Toca tus cartas para jugarlas'); this.hint('mover', 'Toca un lugar vecino para moverte');
   }
 
@@ -111,8 +114,9 @@ export class Game {
     const { state, events } = dispatch(s, a);
     // Se guarda antes de animar: cerrar la app a mitad de una escena no pierde nada.
     this.state = state; storage.saveGame(state.over ? null : state);
+    if (state.over) { const d = storage.diary(), id = state.hero.id; d[id] = settle(pageOf(d, id), state); storage.saveDiary(d); }
     if (a.a === 'special') this.specialSound(s);
-    if (a.a !== 'insist') this.hud.hidePanel();
+    if (a.a !== 'insist' && a.a !== 'commit') this.hud.hidePanel();
     this.hud.render({ ...state, pending: null, tolls: state.tolls, hero: { ...state.hero, hp: s.hero.hp, luc: s.hero.luc, ecos: s.hero.ecos, coins: s.hero.coins, hand: a.a === 'redraw' ? [] : state.hero.hand.slice(0, Math.max(0, state.hero.hand.length - events.filter((e) => e.e === 'card').length)) }, tide: s.tide, creatures: s.creatures.filter((c) => state.creatures.some((n) => n.uid === c.uid) || events.some((e) => e.e === 'hurt' && e.uid === c.uid)) }, true);
     this.clearMarks();
     try { await this.director.play(events, state); } catch (e) { console.error(e); }
@@ -121,6 +125,7 @@ export class Game {
     this.refresh();
     if (!state.pending && state.ecosAt[state.hero.loc] > 0 && state.act === 1) this.hint('investigar', 'Investiga para reunir ecos');
     if (!state.pending && state.actions) this.hint('mover', 'Toca un lugar vecino para moverte');
+    if (state.pending?.kind === 'test' && !state.pending.cast) this.hint('reforzar', 'Toca las cartas iluminadas para sumar dados');
     if (!state.pending && !state.actions) this.hint('fin', 'Sin acciones: termina la ronda');
   }
   private specialSound(s: GameState) { if (s.hero.loc === 'muelle') this.audio.horn(); else if (s.hero.loc === 'faro') this.audio.lamp(); else this.audio.card(); }

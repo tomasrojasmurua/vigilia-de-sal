@@ -4,6 +4,7 @@ import { nextRandom } from '../src/core/rng.ts';
 import { ENCOUNTERS } from '../src/content/encounters.ts';
 import { HERO_IDS } from '../src/content/heroes.ts';
 import { CARDS, DECKS } from '../src/content/cards.ts';
+import { DECK_SIZE, freshPage, pageOf, settle, swap, swapsFor, upgrade } from '../src/core/diary.ts';
 import { SCENARIO } from '../src/content/scenario.ts';
 import { LOCATIONS, LOC_IDS } from '../src/content/locations.ts';
 import type { GameState } from '../src/core/types.ts';
@@ -57,12 +58,12 @@ describe('motor', () => {
     const two = dispatch(s, { a: 'objective' }).state;
     expect([two.act, two.hero.ecos]).toEqual([2, 0]);
     let cur: GameState = { ...two, actions: 99, creatures: [], lamps: { faro: 2, socavon: 2 }, hero: { ...two.hero, loc: 'capilla' } };
-    for (let i = 0; i < 40 && cur.act === 2; i++) cur = dispatch(cur, cur.pending ? { a: 'accept' } : { a: 'objective' }).state;
+    for (let i = 0; i < 40 && cur.act === 2; i++) cur = dispatch(cur, cur.pending?.kind === 'test' ? { a: cur.pending.cast ? 'accept' : 'cast' } : { a: 'objective' }).state;
     expect(cur.act).toBe(3);
   });
   it('insistir cuesta lucidez y nunca deja en cero', () => {
     let s = fresh();
-    for (let seed = 1; !s.pending; seed++) s = dispatch({ ...fresh(), rng: seed }, { a: 'search' }).state;
+    for (let seed = 1; !s.pending; seed++) { const f = fresh({ rng: seed }); f.hero.hand = []; s = dispatch(f, { a: 'search' }).state; }
     expect(dispatch(s, { a: 'insist' }).state.hero.luc).toBe(s.hero.luc - 1);
     expect(isLegal({ ...s, hero: { ...s.hero, luc: 1 } }, { a: 'insist' })).toBe(false);
   });
@@ -70,7 +71,7 @@ describe('motor', () => {
     let s = fresh({ creatures: [] });
     s.tide = s.tideMax - 1;
     s = dispatch(s, { a: 'end' }).state;
-    for (let i = 0; i < 10 && !s.over; i++) s = dispatch(s, s.pending?.kind === 'encounter' ? { a: 'choose', i: 1 } : s.pending ? { a: 'accept' } : { a: 'end' }).state;
+    for (let i = 0; i < 10 && !s.over; i++) s = dispatch(s, s.pending?.kind === 'encounter' ? { a: 'choose', i: 1 } : s.pending?.kind === 'test' ? { a: s.pending.cast ? 'accept' : 'cast' } : { a: 'end' }).state;
     expect(s.over).not.toBeNull();
   });
   it('partidas al azar: siempre hay salida, nada se rompe y el estado es serializable', () => {
@@ -120,13 +121,14 @@ describe('cartas', () => {
   it('no se puede jugar sin fichas', () => {
     expect(isLegal(withHand(['farol'], { coins: 1 }), { a: 'play', i: 0 })).toBe(false);
   });
-  it('reforzar descarta la carta y suma un dado por símbolo', () => {
-    let s = withHand(['trompeta', 'barreta']);
-    s = dispatch({ ...s, rng: 5 }, { a: 'search' }).state;
-    if (s.pending?.kind !== 'test') throw new Error('se esperaba una prueba');
-    expect(isLegal(s, { a: 'commit', i: 1 })).toBe(false);
-    const e = dispatch(s, { a: 'commit', i: 0 }).events.find((x) => x.e === 'commit');
-    expect(e).toMatchObject({ added: 2 }); expect((e as { dice: unknown[] }).dice).toHaveLength(5);
+  it('las cartas se comprometen antes de lanzar y suman un dado por símbolo', () => {
+    let s = dispatch(withHand(['trompeta', 'barreta', 'oido']), { a: 'search' }).state;
+    expect(s.pending).toMatchObject({ cast: false, dice: [] });
+    expect(isLegal(s, { a: 'commit', i: 1 })).toBe(false); expect(isLegal(s, { a: 'insist' })).toBe(false);
+    s = dispatch(s, { a: 'commit', i: 0 }).state;
+    const roll = dispatch(s, { a: 'cast' }).events.find((x) => x.e === 'roll') as { dice: unknown[] };
+    expect(roll.dice).toHaveLength(5);
+    expect(isLegal(s, { a: 'accept' })).toBe(false);
   });
   it('una debilidad actúa al robarla; la que se queda pesa cada amanecer hasta soltarla', () => {
     expect(dispatch(withHand([], { deck: ['deuda'] }), { a: 'draw' }).state.hero.coins).toBe(0);
@@ -147,5 +149,67 @@ describe('cartas', () => {
   it('la mano inicial se cambia una sola vez', () => {
     const s = dispatch(fresh(), { a: 'redraw' }).state;
     expect(s.hero.hand).toHaveLength(5); expect(isLegal(s, { a: 'redraw' })).toBe(false);
+  });
+});
+
+describe('criaturas que traban', () => {
+  const bound = (type: 'salobre' | 'zancuda' | 'doblador', patch: Partial<GameState> = {}) => {
+    const s = fresh({ creatures: [{ uid: 1, type, loc: 'pulperia', hp: 4, stun: 0 }], ...patch }); s.hero.hand = []; s.hero.play = []; return s;
+  };
+  it('distraerse cuesta un golpe; atacar y zafarse no', () => {
+    const s = bound('salobre');
+    expect(dispatch(s, { a: 'coin' }).state.hero.hp).toBe(s.hero.hp - 1);
+    for (const a of ['attack', 'evade'] as const) expect(dispatch(s, { a, uid: 1 }).events.some((e) => e.e === 'provoke')).toBe(false);
+  });
+  it('si te vas sin zafarte, te sigue; cegada, no', () => {
+    const free = dispatch(bound('salobre'), { a: 'move', to: 'muelle' }).state;
+    expect(free.creatures[0]!.loc).toBe('muelle');
+    const s = bound('salobre'); s.creatures[0]!.stun = 1;
+    const n = dispatch(s, { a: 'move', to: 'muelle' }).state;
+    expect([n.creatures[0]!.loc, n.hero.hp]).toEqual(['pulperia', s.hero.hp]);
+  });
+  const end = (s: GameState, a: 'attack' | 'evade') => { let n = dispatch(s, { a, uid: 1 }); while (n.state.pending?.kind === 'test') n = dispatch(n.state, { a: 'accept' }); return n; };
+  it('la feroz devuelve el golpe si fallas al atacar; zafarse la ciega', () => {
+    let failed = 0, freed = 0;
+    for (let rng = 1; rng < 60; rng++) {
+      const hit = end(bound('doblador', { rng }), 'attack'), ev = hit.events;
+      const ok = ev.some((e) => e.e === 'hurt');
+      expect(ev.some((e) => e.e === 'strike')).toBe(!ok); if (!ok) failed++;
+      if (end(bound('doblador', { rng }), 'evade').state.creatures[0]!.stun) freed++;
+    }
+    expect(failed).toBeGreaterThan(0); expect(freed).toBeGreaterThan(0);
+  });
+});
+
+describe('marea y diario', () => {
+  it('cada etapa ocurre una sola vez al cruzar su marca', () => {
+    const s = fresh({ creatures: [] }); s.tide = Math.ceil(s.tideMax / 3) - 1; s.hero.hand = []; s.hero.deck = []; s.hero.discard = ['farol'];
+    const n = dispatch(s, { a: 'draw' });
+    expect(n.state.stage).toBe(1); expect(n.events.filter((e) => e.e === 'stage')).toHaveLength(1);
+  });
+  it('una adversidad abre una prueba y después amanece', () => {
+    const s = fresh({ creatures: [{ uid: 1, type: 'salobre', loc: 'pulperia', hp: 2, stun: 1 }], tideDeck: ['coro'] }); s.hero.hand = [];
+    let n = dispatch(s, { a: 'end' }).state;
+    if (n.pending?.kind === 'test') { expect(n.pending.source.t).toBe('tide'); n = dispatch(n, { a: 'accept' }).state; }
+    expect([n.round, n.pending]).toEqual([2, null]);
+  });
+  it('mejorar gasta experiencia, cambiar respeta los límites y el mazo sigue en 20', () => {
+    const p = { ...freshPage('ines'), xp: 2 };
+    const up = upgrade(p, 'farol');
+    expect([up.xp, up.deck.includes('farol2'), up.deck.length]).toEqual([0, true, DECK_SIZE]);
+    expect(upgrade(up, 'revolver')).toBe(up);
+    expect(swapsFor(p, 'ines', 'lente')).toEqual([]);
+    expect(swapsFor(p, 'ines', 'farol')).not.toContain('jornal');
+    expect(swap(p, 'ines', 'farol', 'perro').deck).toContain('perro');
+    expect(swap(p, 'ines', 'farol', 'jornal')).toBe(p);
+    expect(newGame('ines', 'calma', 1, up).hero.hand.length).toBe(5);
+  });
+  it('caer deja cicatriz, ganar cura, y un diario roto recupera el mazo', () => {
+    const s = fresh(); s.stats.xp = 3; s.over = 'cuerpo';
+    const p = settle(freshPage('ines'), s);
+    expect([p.xp, p.scarHp]).toEqual([3, 1]);
+    expect(newGame('ines', 'calma', 1, p).hero.hp).toBe(newGame('ines', 'calma', 1).hero.hp - 1);
+    expect(settle(p, { ...s, over: 'victoria' }).scarHp).toBe(0);
+    expect(pageOf({ ines: { ...p, deck: ['nada'] as never } }, 'ines').deck).toHaveLength(DECK_SIZE);
   });
 });

@@ -9,11 +9,16 @@ export type LocId =
   | 'estacion' | 'observatorio' | 'socavon' | 'salar';
 export type HeroId = 'ines' | 'mateo' | 'elvira' | 'bautista';
 export type CreatureId = 'salobre' | 'zancuda' | 'velo' | 'doblador';
+/** Versiones mejoradas: se consiguen con experiencia, entre partidas. */
+export type ImprovedId = 'farol2' | 'barreta2' | 'revolver2' | 'diapason2' | 'perro2' | 'vendas2' | 'tonico2' | 'dinamita2' | 'jornal2' | 'botas2';
 export type CardId =
   | 'farol' | 'barreta' | 'revolver' | 'caja' | 'diapason' | 'botas' | 'cera' | 'amuleto' | 'perro' | 'telegrafista' | 'pulpera'
   | 'lente' | 'poncho' | 'trompeta' | 'martillo'
   | 'dinamita' | 'tirosal' | 'tonico' | 'vendas' | 'reloj' | 'carta' | 'contener' | 'caracola' | 'jornal' | 'impulso' | 'arena'
   | 'destellos' | 'barreno' | 'camara' | 'nooigo'
+  | 'pulso' | 'oido' | 'fe' | 'instinto'
+  | ImprovedId
+  | 'frio' | 'voz'
   | 'apagada' | 'deuda' | 'tono' | 'repique' | 'insomnio' | 'temblor' | 'sed';
 export type Slot = 'mano' | 'cuerpo' | 'amuleto' | 'compañía';
 export type Difficulty = 'calma' | 'vigilia' | 'naufragio';
@@ -24,6 +29,8 @@ export type Effect =
   | { k: 'noise'; n: number; at?: LocId }
   | { k: 'ecosAt'; at: LocId; n: number }
   | { k: 'card'; id?: CardId }
+  /** Deja una carga encima del investigador hasta que la suelte. */
+  | { k: 'burden'; id: CardId }
   | { k: 'spawn'; creature: CreatureId; at?: LocId }
   | { k: 'move'; to: LocId }
   | { k: 'hurtHere' | 'hurtOne' | 'stunHere'; n: number }
@@ -54,11 +61,17 @@ export interface CreatureDef {
   hunts?: boolean;
   /** Ruido que hace cada noche en su lugar. */
   tolls?: number;
+  /** Aciertos para herirla y para zafarse de ella. */
+  fight: number; evade: number;
+  /** Devuelve el golpe si fallas al atacar, o al zafarte. */
+  fierce?: boolean; alert?: boolean;
+  /** Experiencia por deshacerla. */
+  xp?: number;
   hint: string;
 }
-export type TestKind = 'search' | 'attack' | 'slip' | 'lamp' | 'toll' | 'choice';
+export type TestKind = 'search' | 'attack' | 'slip' | 'lamp' | 'toll' | 'choice' | 'tide';
 export interface CardDef {
-  id: CardId; name: string; text: string; type: 'apoyo' | 'suceso' | 'debilidad';
+  id: CardId; name: string; text: string; type: 'apoyo' | 'suceso' | 'pericia' | 'debilidad' | 'adversidad';
   /** Fichas para jugarla; en una debilidad que se queda, fichas para soltarla. */
   cost: number;
   /** Jugarla no gasta acción. */
@@ -82,6 +95,10 @@ export interface CardDef {
   aim?: boolean;
   /** Solo se puede jugar con una criatura presente. */
   foe?: boolean;
+  /** Pericia: lo que da si la prueba sale bien. */
+  win?: Effect[];
+  /** Mejorada: de qué carta viene y cuánta experiencia cuesta. */
+  base?: CardId; xp?: number;
   onDraw?: Effect[];
   dawn?: Effect[];
 }
@@ -91,17 +108,21 @@ export interface LocationDef {
   id: LocId; name: string; links: LocId[]; diff: number; ecos: number;
   special?: { label: string; cost?: number; effects: Effect[]; sweep?: boolean };
 }
-export interface TideCard { id: string; title: string; text: string; effects: Effect[]; from?: number; to?: number }
+export interface TideCard { id: string; title: string; text: string; effects: Effect[]; from?: number; to?: number;
+  /** Adversidad: hay que superarla o sufrir `effects`. `rule` lo dice en una línea. */
+  test?: TestSpec; rule?: string }
 
 export interface Creature { uid: number; type: CreatureId; loc: LocId; hp: number; stun: number }
 
 export type TestSource =
-  | { t: 'search' } | { t: 'attack'; uid: number } | { t: 'slip'; to: LocId }
-  | { t: 'lamp' } | { t: 'toll' } | { t: 'choice'; enc: string; i: number };
+  | { t: 'search' } | { t: 'attack'; uid: number } | { t: 'slip'; uid: number }
+  | { t: 'lamp' } | { t: 'toll' } | { t: 'choice'; enc: string; i: number } | { t: 'tide'; id: string };
 
 export type Pending =
   | { kind: 'encounter'; id: string }
-  | { kind: 'test'; test: TestSpec; dice: Face[]; source: TestSource; freeRerolls: number };
+  | { kind: 'test'; test: TestSpec; dice: Face[]; source: TestSource; freeRerolls: number;
+      /** Antes de lanzar se comprometen cartas; después solo queda insistir. */
+      cast: boolean; added: number; committed: CardId[] };
 
 export interface Hero {
   id: HeroId; hp: number; luc: number; loc: LocId; play: InPlay[]; hand: CardId[]; deck: CardId[]; discard: CardId[]; coins: number; boost: number; ecos: number; freeReroll: boolean;
@@ -109,13 +130,15 @@ export interface Hero {
 export type Outcome = 'victoria' | 'cuerpo' | 'mente' | 'marea';
 
 export interface GameState {
-  v: 2;
+  v: 3;
   rng: number;
   difficulty: Difficulty;
   round: number;
   actions: number;
   tide: number;
   tideMax: number;
+  /** Etapas de la marea ya cumplidas. */
+  stage: number;
   act: 1 | 2 | 3;
   lamps: Partial<Record<LocId, number>>;
   tolls: number;
@@ -130,17 +153,17 @@ export interface GameState {
   encDecks: Partial<Record<LocId, string[]>>;
   pending: Pending | null;
   over: Outcome | null;
-  stats: { slain: number; insisted: number };
+  stats: { slain: number; insisted: number; xp: number };
 }
 
 export type Action =
   | { a: 'move'; to: LocId }
   | { a: 'search' } | { a: 'special' } | { a: 'objective' } | { a: 'end' }
-  | { a: 'attack'; uid: number }
+  | { a: 'attack' | 'evade'; uid: number }
   | { a: 'play'; i: number } | { a: 'use'; card: CardId; at?: LocId } | { a: 'commit'; i: number }
   | { a: 'draw' } | { a: 'coin' } | { a: 'redraw' } | { a: 'shed'; card: CardId }
   | { a: 'choose'; i: number }
-  | { a: 'insist' } | { a: 'accept' };
+  | { a: 'cast' } | { a: 'insist' } | { a: 'accept' };
 
 /** Todo lo que ocurre se narra como eventos; la escena los reproduce en orden. */
 export type GameEvent =
@@ -154,10 +177,12 @@ export type GameEvent =
   | { e: 'ecosAt'; at: LocId; n: number }
   | { e: 'coins'; n: number } | { e: 'boost'; n: number }
   | { e: 'card'; id: CardId; found: boolean } | { e: 'discard'; id: CardId } | { e: 'reshuffle' } | { e: 'redraw' }
-  | { e: 'played'; id: CardId } | { e: 'used'; id: CardId } | { e: 'commit'; id: CardId; dice: Face[]; added: number } | { e: 'soak'; id: CardId; dead: boolean }
+  | { e: 'played'; id: CardId } | { e: 'used'; id: CardId } | { e: 'commit'; id: CardId; added: number } | { e: 'soak'; id: CardId; dead: boolean }
   | { e: 'weakness'; id: CardId } | { e: 'shed'; id: CardId }
   | { e: 'spawn'; uid: number; type: CreatureId; at: LocId }
   | { e: 'creep'; uid: number; path: LocId[] }
+  | { e: 'follow'; uid: number; to: LocId }
+  | { e: 'provoke' } | { e: 'stage'; i: number }
   | { e: 'strike'; uid: number }
   | { e: 'hurt'; uid: number; n: number; dead: boolean }
   | { e: 'stun'; uid: number }

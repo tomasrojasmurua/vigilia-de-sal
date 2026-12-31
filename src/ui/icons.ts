@@ -1,4 +1,4 @@
-import type { Attr, CardId } from '../core/types.ts';
+import type { Attr, CardId, ImprovedId } from '../core/types.ts';
 
 /** Iconos propios, trazo de 24×24. */
 const P = {
@@ -48,6 +48,15 @@ const P = {
   barreno: '<path d="M4 20 15 9M13 7l4 4M17 7l3-3M18 11l3 .5M13 6l-.5-3M9 11l4 4"/>',
   camara: '<path d="M4 5h16v14H4ZM4 5l5 5h6l5-5M9 10v5h6v-5M4 19l5-4M20 19l-5-4"/>',
   nooigo: '<path d="M3 12c3-4 6-5 9-3 3-2 6-1 9 3-3 5-6 6-9 6s-6-1-9-6ZM3 12c6 1.5 12 1.5 18 0"/>',
+  zafarse: '<path d="M4 17c5 1 7-2 8-6 1-3 3-5 7-5M15 3l4 3-3 4M4 12h4M3 8h5"/>',
+  garra: '<path d="M6 4c0 6 1 11 4 16M12 3c0 6 0 11 2 17M18 5c0 5 0 10-1 14"/>',
+  mejora: '<path d="m12 3 2.6 5.7 6.2.7-4.6 4.2 1.3 6.1L12 16.6l-5.5 3.1 1.3-6.1L3.2 9.4l6.2-.7Z"/>',
+  pulso: '<path d="M7 12V7a1.5 1.5 0 0 1 3 0v4M10 9V5a1.5 1.5 0 0 1 3 0v6M13 7a1.5 1.5 0 0 1 3 0v5M16 9a1.5 1.5 0 0 1 3 0v5c0 4-3 7-7 7-3 0-5-2-7-6l-1-2c1-1 2-1 3 1"/>',
+  oido: '<path d="M8 10a5 5 0 1 1 9 3c-1.5 1.5-2.5 2-2.5 4a3 3 0 0 1-5.5 1.5M11 10a2 2 0 1 1 3.5 1.5M4 7c-1 2-1 5 0 7"/>',
+  fe: '<path d="M12 3v18M12 8H7M12 8h5M8 21h8M5 13c-1-3 0-6 2-8M19 13c1-3 0-6-2-8"/>',
+  instinto: '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2 2M16.4 16.4l2 2M18.4 5.6l-2 2M7.6 16.4l-2 2"/>',
+  frio: '<path d="M12 3v18M4 7.5l16 9M20 7.5l-16 9M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5"/>',
+  voz: '<path d="M8 20v-4H5l1.5-4C6 7 9 4 13 4s6 3 6 6-2 5-2 10M9 10h.1M10 14h3M20 8c1 1 1 4 0 5"/>',
   apagada: '<path d="M8 11h8v9H8ZM12 11V8.5M12 6c-2-1 1-2-.5-4M6 20h12M10.5 11c0 3-1 3-1 5"/>',
   deuda: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2ZM9 8h6M9 12h6M9 15.5h3"/>',
   tono: '<path d="M3 12h3l2-6 3 13 3-11 2 6 1.5-2H21"/>',
@@ -55,6 +64,6 @@ const P = {
   insomnio: '<path d="M3 12Q12 5 21 12 12 19 3 12ZM12 9v6M9 12h6M6 5l1.5 2M12 3v2.5M18 5l-1.5 2"/>',
   temblor: '<path d="M8 20c-3-3-3-6-3-9l2-.5V6h2v5V4h2v7V5h2v6l3-1c0 5-1 8-4 10M18 6c1 1 1 2 0 3s-1 2 0 3M21 6c1 1 1 2 0 3"/>',
   sed: '<path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11ZM9 13l6 4M15 13l-6 4"/>',
-} satisfies Record<string, string> & Record<CardId | Attr, string>;
+} satisfies Record<string, string> & Record<Exclude<CardId, ImprovedId> | Attr, string>;
 export type IconId = keyof typeof P;
 export const icon = (id: IconId, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[id]}</svg>`;

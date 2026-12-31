@@ -30,7 +30,7 @@ export class Screens {
       card.replaceChildren(el('h2', '', [h.name]), el('h4', '', [h.role]), el('p', 'line', [h.line]),
         el('div', 'stats', [], `<span class="hp">${icon('hp')}${h.hp - p.scarHp}</span><span class="luc">${icon('luc')}${h.luc - p.scarLuc}</span><span>${icon('vigor')}${h.attrs.vigor}</span><span>${icon('ingenio')}${h.attrs.ingenio}</span><span>${icon('temple')}${h.attrs.temple}</span>${p.xp ? `<span class="xp">${icon('mejora')}${p.xp}</span>` : ''}`),
         p.scarHp + p.scarLuc ? el('p', 'scars', [`Cicatrices: ${[p.scarHp ? `${p.scarHp} de cuerpo` : '', p.scarLuc ? `${p.scarLuc} de lucidez` : ''].filter(Boolean).join(' y ')}`]) : '',
-        el('p', '', [h.power]));
+        el('p', '', [h.power]), el('p', 'style', [], `<b>Mazo de ${h.style.name.toLowerCase()}.</b> ${h.style.text}`));
       modes.replaceChildren(...(Object.keys(names) as Difficulty[]).map((d) => { const b = button(d === diff ? 'on' : '', names[d], () => { diff = d; draw(); }); b.setAttribute('aria-pressed', String(d === diff)); return b; }));
     };
     const pick = (h: HeroId) => { hero = h; draw(); o.onFocus(h); };
@@ -74,14 +74,14 @@ export class Screens {
   help(onClose: () => void) {
     const row = (i: Parameters<typeof icon>[0], t: string) => el('li', '', [el('span', '', [], icon(i)), el('p', '', [t])]);
     this.put('help', [el('ul', '', [
+      row('end', 'Una ronda: tu día, con 3 acciones; las criaturas se mueven; un encuentro; sube la marea y sale una carta; amanece, con 1 carta y 1 ficha nuevas.'),
       row('bolsa', 'En una prueba sacas una piedra: se suma a tu valor y debes igualar la dificultad. Antes compromete cartas; si fallas, paga 1 de lucidez por otra piedra.'),
-      row('mano', 'Jugar una carta cuesta fichas y una acción. Las pericias no se juegan: se comprometen en las pruebas.'),
-      row('farol', 'Los apoyos se quedan contigo: dos en las manos, y uno en cuerpo, amuleto y compañía. Los sucesos se usan una vez.'),
+      row('mano', 'Jugar una carta cuesta fichas y una acción. Los apoyos se quedan contigo. Las pericias solo se comprometen en pruebas.'),
       row('apagada', 'Las debilidades llegan al robar y las adversidades, de noche. Algunas te pesan hasta que las sueltas.'),
       row('noise', 'De noche, las criaturas van al lugar más ruidoso. En silencio, se quedan quietas. El Velo te sigue siempre.'),
       row('vigor', 'Una criatura en tu lugar te traba. Todo lo que no sea atacar o zafarte te cuesta un golpe, y si te vas te sigue.'),
-      row('end', 'Tienes 3 acciones. Cada amanecer recibes 1 carta y 1 ficha. Si agotas el mazo, sube la marea.'),
-      row('cuaderno', 'Toca el objetivo, arriba, para abrir tu cuaderno: qué hacer ahora y qué sabes de la historia. El mar vuelve cuando se llena la barra.'),
+      row('temple', 'Los enemigos con nombre se pueden resolver sin pelear. Su carta dice cómo, y da más experiencia.'),
+      row('cuaderno', 'Toca el objetivo, arriba, para abrir tu cuaderno: qué hacer ahora, qué acaba de pasar y por qué.'),
     ]), button('big gold', 'Entendido', onClose)]);
   }
   end(outcome: Outcome, s: GameState, title: string, onAgain: () => void, onTitle: () => void) {

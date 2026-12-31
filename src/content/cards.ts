@@ -44,6 +44,30 @@ const list: CardDef[] = [
   { id: 'camara', type: 'suceso', name: 'Cámara sin eco', cost: 1, fast: true, icons: ['ingenio'], text: 'Borra todo el ruido y roba 2 cartas.', use: [{ k: 'hush' }, { k: 'draw', n: 2 }], hero: 'elvira' },
   { id: 'nooigo', type: 'suceso', name: 'Leer los labios', cost: 1, fast: true, icons: ['temple'], text: 'Recupera 2 de lucidez y roba 1 carta.', use: [{ k: 'luc', n: 2 }, { k: 'draw', n: 1 }], hero: 'bautista' },
 
+  // ---------- Inés: ciega y castiga lo que no ve ----------
+  { id: 'aceite', type: 'apoyo', name: 'Aceite de lámpara', cost: 2, slot: 'mano', icons: ['temple'], text: 'Gasta 1 medida: ciega por una noche a todo lo de aquí.', uses: 3, use: [{ k: 'stunHere', n: 1 }], hero: 'ines' },
+  { id: 'guardia', type: 'apoyo', name: 'Capote de guardia', cost: 2, slot: 'cuerpo', icons: ['temple'], text: 'La primera vez que ciegas en la ronda: +1 de lucidez.', uses: 1, daily: true, react: { on: 'ciega', do: [{ k: 'luc', n: 1 }] }, hero: 'ines' },
+  { id: 'contraluz', type: 'suceso', name: 'Contraluz', cost: 1, icons: ['vigor', 'temple'], text: '1 daño a una criatura de aquí. Si hay alguna cegada, 4 daño.', use: [{ k: 'if', when: 'ciega', then: [{ k: 'hurtOne', n: 4 }], else: [{ k: 'hurtOne', n: 1 }] }], foe: true, hero: 'ines' },
+  { id: 'relevo', type: 'pericia', name: 'Relevo de medianoche', cost: 0, icons: ['temple', 'ingenio'], text: 'Si aciertas, ciega a todo lo que haya aquí.', win: [{ k: 'stunHere', n: 1 }], hero: 'ines' },
+
+  // ---------- Mateo: el ruido es su herramienta ----------
+  { id: 'mecha', type: 'apoyo', name: 'Mecha corta', cost: 2, slot: 'amuleto', icons: ['vigor'], text: 'Con 2 o más de ruido aquí: +2 y +1 daño al atacar.', bonus: { on: ['attack'], n: 2, when: 'ruido' }, damage: 1, hero: 'mateo' },
+  { id: 'derrumbe', type: 'suceso', name: 'Derrumbe', cost: 1, icons: ['vigor', 'vigor'], text: 'Gasta el ruido de aquí: 1 daño a cada criatura por cada ruido, hasta 4.', use: [{ k: 'drain', to: 'hurt', max: 4 }], foe: true, hero: 'mateo' },
+  { id: 'cuadrilla', type: 'apoyo', name: 'La cuadrilla, desde abajo', cost: 2, slot: 'compañía', icons: ['vigor', 'temple'], text: 'Una vez por ronda, si cae una criatura: 2 fichas y 1 de lucidez.', uses: 1, daily: true, react: { on: 'mata', do: [{ k: 'coins', n: 2 }, { k: 'luc', n: 1 }] }, soak: { hp: 1, luc: 1 }, hero: 'mateo' },
+  { id: 'faena', type: 'pericia', name: 'Grito de faena', cost: 0, icons: ['vigor', 'vigor', 'vigor'], text: 'Si aciertas, haces 2 de ruido aquí.', win: [{ k: 'noise', n: 2 }], hero: 'mateo' },
+
+  // ---------- Elvira: escucha, prepara y elige la piedra ----------
+  { id: 'fonografo', type: 'apoyo', name: 'Fonógrafo de cera', cost: 2, slot: 'amuleto', icons: ['ingenio'], text: 'La primera vez que insistes en la ronda, robas 1 carta.', uses: 1, daily: true, react: { on: 'insiste', do: [{ k: 'draw', n: 1 }] }, hero: 'elvira' },
+  { id: 'frecuencia', type: 'suceso', name: 'Frecuencia limpia', cost: 1, fast: true, icons: ['ingenio'], text: 'Aparta las 3 peores piedras de tu bolsa hasta el amanecer.', use: [{ k: 'seal', n: 3 }], hero: 'elvira' },
+  { id: 'apuntes', type: 'apoyo', name: 'Cuaderno de campo', cost: 1, slot: 'cuerpo', icons: ['ingenio'], text: 'Con 5 o más cartas en la mano: +1 en todas tus pruebas.', bonus: { on: ['search', 'attack', 'slip', 'lamp', 'toll', 'choice', 'tide', 'settle'], n: 1, when: 'mano' }, hero: 'elvira' },
+  { id: 'resonancia', type: 'suceso', name: 'Grabar el ruido', cost: 0, icons: ['ingenio', 'ingenio'], text: 'Gasta el ruido de aquí: roba 1 carta por cada ruido, hasta 3.', use: [{ k: 'drain', to: 'draw', max: 3 }], hero: 'elvira' },
+
+  // ---------- Bautista: su fuerza es que nada suene ----------
+  { id: 'cordel', type: 'apoyo', name: 'Cordel con nudos', cost: 2, slot: 'amuleto', icons: ['temple'], text: 'Si no hay ruido en el pueblo: +1 en todas tus pruebas.', bonus: { on: ['search', 'attack', 'slip', 'lamp', 'toll', 'choice', 'tide', 'settle'], n: 1, when: 'silencio' }, hero: 'bautista' },
+  { id: 'bronce', type: 'suceso', name: 'Manos sobre el bronce', cost: 1, fast: true, icons: ['temple', 'temple'], text: 'Sin ruido: 1 acción y +2 en una prueba. Con ruido: lo borras.', use: [{ k: 'if', when: 'silencio', then: [{ k: 'actions', n: 1 }, { k: 'boost', n: 2 }], else: [{ k: 'hush' }] }], hero: 'bautista' },
+  { id: 'aprendiz', type: 'apoyo', name: 'Aprendiz de señas', cost: 2, slot: 'compañía', icons: ['ingenio', 'temple'], text: 'Una vez por ronda, al borrar ruido: 1 carta y 1 ficha.', uses: 1, daily: true, react: { on: 'calla', do: [{ k: 'draw', n: 1 }, { k: 'coins', n: 1 }] }, soak: { hp: 1, luc: 1 }, hero: 'bautista' },
+  { id: 'compas', type: 'pericia', name: 'Contar el compás', cost: 0, icons: ['temple', 'temple', 'vigor'], text: 'Si aciertas, borra todo el ruido del pueblo.', win: [{ k: 'hush' }], hero: 'bautista' },
+
   // ---------- pericias ----------
   { id: 'pulso', type: 'pericia', name: 'Pulso de minero', cost: 0, icons: ['vigor', 'vigor'], text: 'Si aciertas, consigue 2 fichas.', win: [{ k: 'coins', n: 2 }] },
   { id: 'oido', type: 'pericia', name: 'Oído fino', cost: 0, icons: ['ingenio', 'ingenio'], text: 'Si aciertas, roba 1 carta.', win: [{ k: 'draw', n: 1 }] },
@@ -61,6 +85,10 @@ const list: CardDef[] = [
   { id: 'tonico2', base: 'tonico', xp: 1, type: 'suceso', name: 'Tónico de la abuela', cost: 1, fast: true, icons: ['temple', 'temple'], text: 'Recupera 4 de lucidez.', use: [{ k: 'luc', n: 4 }] },
   { id: 'dinamita2', base: 'dinamita', xp: 2, type: 'suceso', name: 'Carga dirigida', cost: 2, icons: ['vigor', 'vigor'], text: '4 daño a todo lo que haya aquí. 2 ruido.', use: [{ k: 'hurtHere', n: 4 }, { k: 'noise', n: 2 }], foe: true },
   { id: 'jornal2', base: 'jornal', xp: 1, type: 'suceso', name: 'Jornal doble', cost: 0, fast: true, icons: ['ingenio'], text: 'Consigue 4 fichas y 1 carta.', use: [{ k: 'coins', n: 4 }, { k: 'draw', n: 1 }] },
+  { id: 'destellos2', base: 'destellos', xp: 2, hero: 'ines', type: 'suceso', name: 'Cinco destellos', cost: 1, fast: true, icons: ['temple', 'temple'], text: 'Ciega a las criaturas de aquí y de al lado. Roba 1 carta.', use: [{ k: 'sweep' }, { k: 'draw', n: 1 }] },
+  { id: 'barreno2', base: 'barreno', xp: 2, hero: 'mateo', type: 'suceso', name: 'Barreno doble', cost: 2, icons: ['vigor', 'vigor', 'vigor'], text: '6 daño a una criatura de aquí. 3 ruido.', use: [{ k: 'hurtOne', n: 6 }, { k: 'noise', n: 3 }], foe: true },
+  { id: 'frecuencia2', base: 'frecuencia', xp: 2, hero: 'elvira', type: 'suceso', name: 'Frecuencia pura', cost: 0, fast: true, icons: ['ingenio', 'ingenio'], text: 'Aparta las 5 peores piedras de tu bolsa hasta el amanecer.', use: [{ k: 'seal', n: 5 }] },
+  { id: 'cordel2', base: 'cordel', xp: 3, hero: 'bautista', type: 'apoyo', name: 'Cordel de los fundadores', cost: 2, slot: 'amuleto', icons: ['temple', 'temple'], text: 'Si no hay ruido en el pueblo: +2 en todas tus pruebas.', bonus: { on: ['search', 'attack', 'slip', 'lamp', 'toll', 'choice', 'tide', 'settle'], n: 2, when: 'silencio' } },
 
   // ---------- adversidades ----------
   { id: 'frio', type: 'adversidad', name: 'Frío de fondo', cost: 1, icons: [], text: '−1 al atacar y al zafarte.', bonus: { on: ['attack', 'slip'], n: -1 } },
@@ -86,11 +114,11 @@ export const isBurden = (id: CardId) => CARDS[id].type === 'debilidad' || CARDS[
 export const poolOf = (h: HeroId) => CARD_IDS.filter((c) => !isBurden(c) && !CARDS[c].base && (!CARDS[c].hero || CARDS[c].hero === h));
 export const improvedOf = (id: CardId): CardId | undefined => CARD_IDS.find((c) => CARDS[c].base === id);
 
-const COMMON: CardId[] = ['jornal', 'jornal', 'vendas', 'tonico', 'contener', 'instinto', 'oido', 'pulso', 'fe'];
-/** Veinte cartas iniciales por investigador, sin contar las dos debilidades. El jugador puede cambiarlas. */
+const COMMON: CardId[] = ['jornal', 'jornal', 'vendas', 'tonico', 'instinto', 'fe'];
+/** Veinte cartas iniciales por investigador, sin contar las dos debilidades. Cada mazo gira alrededor de una idea; el jugador puede cambiarlo. */
 export const DECKS: Record<HeroId, { cards: CardId[]; weakness: CardId }> = {
-  ines: { cards: [...COMMON, 'lente', 'destellos', 'destellos', 'farol', 'revolver', 'cera', 'diapason', 'pulpera', 'arena', 'fe', 'tonico'], weakness: 'apagada' },
-  mateo: { cards: [...COMMON, 'poncho', 'barreno', 'barreno', 'barreta', 'revolver', 'dinamita', 'tirosal', 'pulpera', 'farol', 'pulso', 'tonico'], weakness: 'deuda' },
-  elvira: { cards: [...COMMON, 'trompeta', 'camara', 'camara', 'caja', 'telegrafista', 'diapason', 'botas', 'reloj', 'oido', 'tirosal', 'perro'], weakness: 'tono' },
-  bautista: { cards: [...COMMON, 'martillo', 'nooigo', 'nooigo', 'barreta', 'diapason', 'botas', 'perro', 'tirosal', 'reloj', 'caracola', 'vendas'], weakness: 'repique' },
+  ines: { cards: [...COMMON, 'lente', 'guardia', 'aceite', 'destellos', 'destellos', 'contraluz', 'contraluz', 'relevo', 'relevo', 'farol', 'diapason', 'arena', 'pulpera', 'oido'], weakness: 'apagada' },
+  mateo: { cards: [...COMMON, 'poncho', 'mecha', 'cuadrilla', 'barreno', 'barreno', 'derrumbe', 'derrumbe', 'faena', 'faena', 'barreta', 'farol', 'dinamita', 'diapason', 'tonico'], weakness: 'deuda' },
+  elvira: { cards: [...COMMON, 'trompeta', 'fonografo', 'apuntes', 'camara', 'camara', 'frecuencia', 'frecuencia', 'resonancia', 'diapason', 'telegrafista', 'diapason', 'tirosal', 'reloj', 'oido'], weakness: 'tono' },
+  bautista: { cards: [...COMMON, 'martillo', 'cordel', 'aprendiz', 'nooigo', 'nooigo', 'bronce', 'bronce', 'compas', 'compas', 'contener', 'diapason', 'botas', 'tirosal', 'reloj'], weakness: 'repique' },
 };

@@ -4,12 +4,12 @@ import { fbm, noise } from '../sculpt/sdf.ts';
 /** Acabados de construcción. `layer`: 0 madera, 1 calamina, 2 piedra, 3 sal. */
 export interface Finish { c: number; layer: 0 | 1 | 2 | 3 | -1; rough: number; metal?: number; glow?: number }
 export const F = {
-  wood: { c: 0x5d5044, layer: 0, rough: 0.85 }, dark: { c: 0x352d27, layer: 0, rough: 0.85 }, teal: { c: 0x44585c, layer: 0, rough: 0.8 },
-  ochre: { c: 0x7a6a4e, layer: 0, rough: 0.85 }, iron: { c: 0x6b625b, layer: 1, rough: 0.6, metal: 0.45 }, rust: { c: 0x5d4538, layer: 1, rough: 0.75, metal: 0.25 },
-  white: { c: 0x9d978c, layer: 2, rough: 0.85 }, stone: { c: 0x6c655d, layer: 2, rough: 0.9 }, salt: { c: 0xe6e0d4, layer: 3, rough: 0.35, glow: 0.02 },
+  wood: { c: 0x40382f, layer: 0, rough: 0.85 }, dark: { c: 0x221d1a, layer: 0, rough: 0.85 }, teal: { c: 0x2c3a3e, layer: 0, rough: 0.8 },
+  ochre: { c: 0x4d4434, layer: 0, rough: 0.85 }, iron: { c: 0x4c4744, layer: 1, rough: 0.6, metal: 0.45 }, rust: { c: 0x432f26, layer: 1, rough: 0.75, metal: 0.25 },
+  white: { c: 0x6e6b64, layer: 2, rough: 0.85 }, stone: { c: 0x4b4742, layer: 2, rough: 0.9 }, salt: { c: 0xc4beb2, layer: 3, rough: 0.35, glow: 0.02 },
   steel: { c: 0x3a3c3e, layer: -1, rough: 0.45, metal: 0.8 }, bronze: { c: 0x8a6a34, layer: -1, rough: 0.4, metal: 0.85 },
   lit: { c: 0xffb765, layer: -1, rough: 0.5, glow: 0.62 }, bulb: { c: 0xffc987, layer: -1, rough: 0.5, glow: 1 }, pane: { c: 0x1c2a2c, layer: -1, rough: 0.15 },
-  red: { c: 0x5e3631, layer: 0, rough: 0.8 }, cloth: { c: 0x8c8577, layer: -1, rough: 0.95 }, bone: { c: 0xc9bfae, layer: -1, rough: 0.6 },
+  red: { c: 0x43251f, layer: 0, rough: 0.8 }, cloth: { c: 0x5d594f, layer: -1, rough: 0.95 }, bone: { c: 0x9f968a, layer: -1, rough: 0.6 },
 } satisfies Record<string, Finish>;
 
 type V = [number, number, number];
@@ -64,13 +64,29 @@ export class Kit {
   }
 
   // ---------- piezas de pueblo ----------
+  /** Cirios gastados que alguien dejó en el suelo. */
+  candles(p: V, n = 5) {
+    this.at(p, 0, () => {
+      for (let i = 0; i < n; i++) { const a = i * 2.4, r = 0.07 * Math.sqrt(i), h = 0.07 + 0.13 * Math.abs(noise(i * 3, p[0], 1)); this.cyl(0.022, 0.028, h, [Math.cos(a) * r, h / 2, Math.sin(a) * r], F.cloth, 7); if (i % 3 !== 2) this.add(new THREE.SphereGeometry(0.013, 5, 4).scale(1, 2, 1).translate(Math.cos(a) * r, h + 0.03, Math.sin(a) * r), F.bulb, 0); }
+      this.lamp([0, 0.25, 0.05], 1.5, 0xff8a3c);
+    });
+  }
+  /** Un par de zapatos dejados con cuidado. */
+  shoes(p: V, ry: number) {
+    this.at(p, ry, () => { for (const s of [-1, 1]) { this.box(0.062, 0.05, 0.17, [s * 0.045, 0.03, 0], F.dark, s * 0.06); this.box(0.056, 0.09, 0.07, [s * 0.045, 0.07, -0.045], F.dark, s * 0.06); } });
+  }
+  /** Ventana clavada con tablas. */
+  boards(p: V, ry: number, w = 0.42, h = 0.55) {
+    this.at(p, ry, () => { for (let i = 0; i < 3; i++) this.box(w + 0.24, 0.1, 0.03, [0.02 * noise(i, 1, 1), -h / 2 + 0.1 + i * h * 0.36, 0.06 + i * 0.012], F.wood, 0, 0, 0.16 * noise(i * 2.3, p[0], 2)); });
+  }
   window(p: V, ry: number, w = 0.42, h = 0.55, lit = true) {
+    if (noise(p[0] * 7, p[1] * 3, this.m.elements[12]!) > 0.05) this.boards(p, ry, w, h);
     this.at(p, ry, () => {
       this.box(w, h, 0.03, [0, 0, 0], lit ? F.lit : F.pane);
       this.box(w + 0.12, 0.06, 0.08, [0, h / 2 + 0.02, 0.01], F.dark); this.box(w + 0.16, 0.06, 0.12, [0, -h / 2 - 0.02, 0.03], F.dark);
       for (const s of [-1, 1]) this.box(0.05, h, 0.07, [s * (w / 2 + 0.02), 0, 0.01], F.dark);
       this.box(0.025, h, 0.045, [0, 0, 0.01], F.dark); this.box(w, 0.025, 0.045, [0, 0.06, 0.01], F.dark);
-      if (lit) this.lamp([0, 0, 0.7], 1.9);
+      if (lit) this.lamp([0, 0, 0.7], 1.7);
     });
   }
   door(p: V, ry: number, f: Finish = F.dark) {
@@ -96,7 +112,7 @@ export class Kit {
       this.add(g, f);
     }
   }
-  streetlamp(p: V, r = 3.4) {
+  streetlamp(p: V, r = 3) {
     this.at(p, 0, () => {
       this.cyl(0.035, 0.055, 1.9, [0, 0.95, 0], F.steel, 7); this.beam([0, 1.85, 0], [0.34, 1.95, 0], 0.035, F.steel);
       this.cyl(0.02, 0.13, 0.1, [0.34, 1.9, 0], F.steel, 8); this.add(new THREE.SphereGeometry(0.06, 8, 6).translate(0.34, 1.82, 0), F.bulb, 0);

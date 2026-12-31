@@ -8,7 +8,7 @@ const write = (k: string, v: unknown) => { try { if (v === null) localStorage.re
 
 export interface Prefs { muted: boolean; quality: Quality | null; hints: string[]; hero?: HeroId; diff?: Difficulty }
 export const storage = {
-  game(): GameState | null { const s = read<GameState>('vigilia.partida'); return s?.v === 7 && !s.over ? s : null; },
+  game(): GameState | null { const s = read<GameState>('vigilia.partida'); return s?.v === 8 && !s.over ? s : null; },
   saveGame(s: GameState | null) { write('vigilia.partida', s); },
   /** Progreso de cada investigador entre partidas. */
   diary(): Diary { return read<Diary>('vigilia.diario') ?? {}; },

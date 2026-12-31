@@ -1,6 +1,6 @@
 import type {
   Action, Attr, CardId, Creature, CreatureId, Difficulty, Effect, Flag, GameEvent, GameState, HeroId,
-  InPlay, LocId, OmenId, Outcome, StoneId, TestKind, TestSource, TestSpec,
+  InPlay, LocId, NamedId, OmenId, Trigger, When, Outcome, StoneId, TestKind, TestSource, TestSpec,
 } from './types.ts';
 import { nextRandom } from './rng.ts';
 import { HEROES } from '../content/heroes.ts';
@@ -11,6 +11,7 @@ import { LOCATIONS, LOC_IDS } from '../content/locations.ts';
 import { ENCOUNTERS } from '../content/encounters.ts';
 import { PAYBACK, SCENARIO, STORIES, TIDE_CARDS } from '../content/scenario.ts';
 import { VOICES } from '../content/story.ts';
+import { NAMED, nemesisOf, SETTLE } from '../content/named.ts';
 import { SECRETS } from '../content/secrets.ts';
 
 /**
@@ -91,10 +92,27 @@ class Run {
     this.s.noise[at] = (this.s.noise[at] ?? 0) + n;
     this.emit({ e: 'noise', at, n });
   }
-  hush() {
+  /** `mine`: lo calló el investigador, no el paso de la noche. */
+  hush(mine = false) {
+    const loud = !silent(this.s);
     if (!Object.keys(this.s.noise).length) return;
     this.s.noise = {};
     this.emit({ e: 'hush' });
+    if (mine && loud) this.fire('calla');
+  }
+  /** Despierta los apoyos que esperan este momento. */
+  fire(on: Trigger) {
+    for (const p of [...this.hero.play]) {
+      const r = CARDS[p.id].react;
+      if (this.s.over || r?.on !== on || p.uses < 1) continue;
+      p.uses--; this.emit({ e: 'react', id: p.id }); this.apply(r.do);
+    }
+  }
+  /** Aparta las peores piedras. Siempre quedan al menos cuatro en la bolsa. */
+  seal(n: number) {
+    const worth = (x: StoneId) => (x === 'hondo' ? -99 : stoneMod(this.s, x)), out = [...this.s.bag].sort((a, b) => worth(a) - worth(b)).slice(0, Math.min(n, Math.max(0, this.s.bag.length - 4)));
+    for (const x of out) { this.s.bag.splice(this.s.bag.indexOf(x), 1); this.s.sealed.push(x); }
+    if (out.length) this.emit({ e: 'seal', stones: out });
   }
   tide(n: number) {
     const next = Math.max(0, Math.min(this.s.tideMax, this.s.tide + n));
@@ -186,13 +204,28 @@ class Run {
     this.emit({ e: 'spawn', uid, type, at });
   }
   hurt(c: Creature, n: number) {
+    n = Math.min(n, CREATURES[c.type].cap ?? n);
     c.hp -= n;
     const dead = c.hp <= 0;
     this.emit({ e: 'hurt', uid: c.uid, n, dead });
     if (dead) {
       this.s.creatures = this.s.creatures.filter((x) => x !== c);
       this.s.stats.slain++; this.s.stats.xp += CREATURES[c.type].xp ?? 0;
+      this.fire('mata');
+      if (CREATURES[c.type].named) this.close(c.type as NamedId, 'caido');
     }
+  }
+  /** Termina la historia de un enemigo con nombre. */
+  close(id: NamedId, how: 'paz' | 'caido') {
+    this.s.ends[id] = how; this.emit({ e: 'named', id, how });
+    this.apply(how === 'paz' ? NAMED[id].peace.effects : NAMED[id].slain.effects);
+  }
+  arrive() {
+    const id = this.s.due.shift(); if (!id) return;
+    // Un personaje de la historia no compite por espacio con las demás criaturas.
+    const uid = this.s.nextUid++;
+    this.s.creatures.push({ uid, type: id, loc: NAMED[id].at, hp: CREATURES[id].hp, stun: 0 });
+    this.emit({ e: 'arrive', id }); this.emit({ e: 'spawn', uid, type: id, at: NAMED[id].at });
   }
   apply(effects: readonly Effect[]) {
     for (const f of effects) {
@@ -218,7 +251,16 @@ class Run {
         case 'move': this.walk(f.to); break;
         case 'hurtHere': for (const c of this.here()) this.hurt(c, f.n); break;
         case 'stunHere': for (const c of this.here()) this.stun(c, f.n); break;
-        case 'hush': this.hush(); break;
+        case 'hush': this.hush(true); break;
+        case 'seal': this.seal(f.n); break;
+        case 'named': { const id = this.s.names.shift(); if (id) this.s.due.push(id); break; }
+        case 'if': this.apply(holds(this.s, f.when) ? f.then : f.else ?? []); break;
+        case 'drain': {
+          const at = this.hero.loc, n = Math.min(f.max, this.s.noise[at] ?? 0); if (!n) break;
+          delete this.s.noise[at]; this.emit({ e: 'noise', at, n: 0 });
+          if (f.to === 'draw') this.draw(n); else for (const c of this.here()) this.hurt(c, n);
+          break;
+        }
       }
     }
   }
@@ -228,7 +270,7 @@ class Run {
   }
   stun(c: Creature, n: number) {
     c.stun = Math.max(c.stun, n);
-    this.emit({ e: 'stun', uid: c.uid });
+    this.emit({ e: 'stun', uid: c.uid }); this.fire('ciega');
   }
   walk(to: LocId) {
     const from = this.hero.loc;
@@ -273,6 +315,7 @@ class Run {
     if (p.freeRerolls > 0) { p.freeRerolls--; this.hero.freeReroll = false; }
     else { p.insisted = true; this.luc(-1); }
     this.s.stats.insisted++;
+    this.fire('insiste'); if (this.s.over) return;
     this.cast(true);
   }
   accept() {
@@ -281,6 +324,7 @@ class Run {
     s.pending = null;
     this.emit({ e: 'result', ok, margin, source });
     if (stone === 'ojo' && this.hero.id !== 'bautista') this.noise(1);
+    if (stone === 'campana') this.fire('campana');
     if (stone === 'campana' && !ok) this.luc(-1);
     if (stone === 'ancla') this.apply(HEROES[this.hero.id].anchor.effects);
     if (ok) for (const c of committed) this.apply(CARDS[c].win ?? []);
@@ -301,7 +345,7 @@ class Run {
         const damage = attackDamage(s); let extra = 0;
         for (const p of [...this.hero.play]) {
           const d = CARDS[p.id];
-          if (!d.bonus?.on.includes('attack')) continue;
+          if (!d.bonus?.on.includes('attack') || !active(s, p.id)) continue;
           extra += d.attackNoise ?? 0;
           if (d.uses && --p.uses <= 0) { this.leavePlay(p); this.emit({ e: 'discard', id: p.id }); }
         }
@@ -314,6 +358,15 @@ class Run {
         const c = s.creatures.find((x) => x.uid === source.uid);
         if (c && ok) this.stun(c, 1);
         else if (c && CREATURES[c.type].alert) this.strike(c);
+        break;
+      }
+      case 'settle': {
+        const c = s.creatures.find((x) => x.uid === source.uid); if (!c) break;
+        if (!ok) { if (!c.stun) this.strike(c); break; }
+        c.calm = Math.min(SETTLE.need, (c.calm ?? 0) + n); this.emit({ e: 'calm', uid: c.uid, n: c.calm });
+        if (c.calm < SETTLE.need) break;
+        s.creatures = s.creatures.filter((x) => x !== c); s.stats.xp += SETTLE.xp;
+        this.emit({ e: 'rest', uid: c.uid }); this.close(c.type as NamedId, 'paz');
         break;
       }
       case 'tide':
@@ -371,7 +424,7 @@ class Run {
     if (act === 3) this.s.need = SCENARIO.bell.need + SCENARIO.bell.perDark * (SCENARIO.lamps.at.length - litLamps(this.s));
     this.s.act = act; this.s.stats.xp += SCENARIO.xp.act;
     this.emit({ e: 'act', act });
-    if (act === 2) this.spawn('zancuda', 'lecho');
+    if (act === 2) this.apply([{ k: 'named' }]);
     else this.foretell();
     this.story(act === 2 ? 'acto2' : 'acto3');
   }
@@ -390,6 +443,7 @@ class Run {
     this.emit({ e: 'strike', uid: c.uid });
     this.hp(-this.absorb('hp', d.hitHp));
     if (!this.s.over) this.luc(-this.absorb('luc', Math.max(0, d.hitLuc - guard)));
+    if (!this.s.over && d.steals && this.hero.ecos) this.eco(-1);
   }
   night() {
     const s = this.s;
@@ -466,6 +520,8 @@ class Run {
     s.actions += SCENARIO.actionsPerRound;
     this.hero.freeReroll = true;
     this.emit({ e: 'dawn', round: s.round });
+    s.bag.push(...s.sealed); s.sealed = [];
+    this.arrive();
     // Amanecer: los apoyos se recargan, las debilidades pesan, y llega una carta y una ficha.
     for (const p of [...this.hero.play]) {
       const c = CARDS[p.id];
@@ -540,6 +596,13 @@ class Run {
         this.spend(false);
         this.roll({ attr: 'vigor', diff: CREATURES[this.foe(a.uid).type].fight }, { t: 'attack', uid: a.uid });
         break;
+      case 'settle': {
+        const c = this.foe(a.uid), n = NAMED[c.type as NamedId].settle;
+        this.spend(false);
+        if (n.cost) this.eco(-n.cost);
+        this.roll({ attr: n.attr, diff: settleDiff(s, c.type as NamedId) }, { t: 'settle', uid: a.uid });
+        break;
+      }
       case 'special': {
         const sp = LOCATIONS[this.hero.loc].special!;
         this.spend(); if (s.over) break;
@@ -613,8 +676,22 @@ const ROUTES = (() => {
 })();
 export const route = (from: LocId, to: LocId): LocId[] => ROUTES.get(`${from}>${to}`)!;
 
+/** Nada suena en el pueblo. */
+export const silent = (s: GameState) => LOC_IDS.every((l) => !s.noise[l]);
+export function holds(s: GameState, w: When): boolean {
+  switch (w) {
+    case 'ciega': return s.creatures.some((c) => c.loc === s.hero.loc && c.stun > 0);
+    case 'silencio': return silent(s);
+    case 'ruido': return (s.noise[s.hero.loc] ?? 0) >= 2;
+    case 'mano': return s.hero.hand.length >= 5;
+  }
+}
+/** Un apoyo con condición solo suma mientras se cumple. */
+export const active = (s: GameState, id: CardId) => { const w = CARDS[id].bonus?.when; return !w || holds(s, w); };
+/** Qué tan difícil es resolver a un enemigo con nombre sin pelear. */
+export const settleDiff = (s: GameState, id: NamedId) => NAMED[id].settle.diff - (NAMED[id].kin === s.hero.id ? SETTLE.kin : 0);
 /** Daño que se suma al de un acierto. */
-export const attackDamage = (s: GameState) => (s.hero.id === 'mateo' ? 1 : 0) + s.hero.play.reduce((a, p) => a + (CARDS[p.id].bonus?.on.includes('attack') ? CARDS[p.id].damage ?? 0 : 0), 0);
+export const attackDamage = (s: GameState) => (s.hero.id === 'mateo' ? 1 : 0) + s.hero.play.reduce((a, p) => a + (CARDS[p.id].bonus?.on.includes('attack') && active(s, p.id) ? CARDS[p.id].damage ?? 0 : 0), 0);
 export interface Plan { uid: number; will: 'golpea' | 'ciega' | 'va' | 'quieta'; path: LocId[] }
 /** Lo que hará cada criatura si la noche cayera ahora. */
 export function nightPlan(s: GameState): Plan[] {
@@ -623,6 +700,7 @@ export function nightPlan(s: GameState): Plan[] {
   return s.creatures.map((c): Plan => {
     if (c.stun) return { uid: c.uid, will: 'ciega', path: [] };
     if (c.loc === s.hero.loc) return { uid: c.uid, will: 'golpea', path: [] };
+    if (!CREATURES[c.type].speed) return { uid: c.uid, will: 'quieta', path: [] };
     let goal: LocId | null = CREATURES[c.type].hunts ? s.hero.loc : null, score = 0;
     if (!goal) for (const l of LOC_IDS) { const n = noise[l] ?? 0, v = n - route(c.loc, l).length * 0.01; if (n && v > score) { score = v; goal = l; } }
     if (!goal || goal === c.loc) return { uid: c.uid, will: 'quieta', path: [] };
@@ -636,13 +714,16 @@ export const canUndo = (before: GameState, after: GameState) => !after.over && !
   && before.hero.deck.length === after.hero.deck.length && before.heard === after.heard && before.stage === after.stage;
 
 /** Tu valor en una prueba, antes de comprometer cartas y sacar la piedra. */
-export function skillFor(s: GameState, attr: Attr, on: TestKind): number {
-  const bonus = s.hero.boost + s.hero.play.reduce((a, p) => {
-    const d = CARDS[p.id].bonus;
-    return a + (d?.on.includes(on) ? d.n : 0);
-  }, 0);
-  const power = s.hero.id === 'ines' && (on === 'lamp' || on === 'toll') ? 1 : 0;
-  return Math.max(0, HEROES[s.hero.id].attrs[attr] + bonus + power);
+export const skillFor = (s: GameState, attr: Attr, on: TestKind) => Math.max(0, skillParts(s, attr, on).reduce((a, p) => a + p.n, 0));
+/** De dónde sale tu valor, pieza por pieza. */
+export function skillParts(s: GameState, attr: Attr, on: TestKind): { label: string; n: number }[] {
+  const parts: { label: string; n: number }[] = [{ label: attr, n: HEROES[s.hero.id].attrs[attr] }];
+  if (s.hero.id === 'ines' && (on === 'lamp' || on === 'toll')) parts.push({ label: 'farera', n: 1 });
+  for (const p of s.hero.play) { const d = CARDS[p.id].bonus; if (d?.on.includes(on) && active(s, p.id)) parts.push({ label: CARDS[p.id].name, n: d.n }); }
+  if (s.hero.boost) parts.push({ label: 'impulso', n: s.hero.boost });
+  // La falsa Amalia te habla mientras intentas pensar. Bautista no la oye.
+  for (const c of s.creatures) { const a = CREATURES[c.type].aura; if (a && c.loc === s.hero.loc && !c.stun && NAMED[c.type as NamedId].kin !== s.hero.id) parts.push({ label: CREATURES[c.type].name, n: -a }); }
+  return parts;
 }
 /** Lo que suma o resta una piedra ahora mismo. */
 export function stoneMod(s: GameState, id: StoneId): number {
@@ -705,6 +786,7 @@ export function isLegal(s: GameState, a: Action): boolean {
     case 'search': return s.ecosAt[s.hero.loc] > 0;
     case 'attack': return s.creatures.some((c) => c.uid === a.uid && c.loc === s.hero.loc);
     case 'evade': return engagedWith(s).some((c) => c.uid === a.uid);
+    case 'settle': { const c = s.creatures.find((x) => x.uid === a.uid && x.loc === s.hero.loc); return !!c && !!CREATURES[c.type].named && NAMED[c.type as NamedId].settle.ready(s); }
     case 'draw': return s.hero.deck.length + s.hero.discard.length > 0;
     case 'coin': return true;
     case 'shed': return isBurden(a.card) && s.hero.play.some((p) => p.id === a.card) && s.hero.coins >= CARDS[a.card].cost;
@@ -721,7 +803,7 @@ export function legalActions(s: GameState): Action[] {
     { a: 'objective' }, { a: 'search' }, { a: 'special' }, { a: 'end' },
     ...LOCATIONS[s.hero.loc].links.map((to): Action => ({ a: 'move', to })),
     ...s.creatures.map((c): Action => ({ a: 'attack', uid: c.uid })),
-    ...s.creatures.map((c): Action => ({ a: 'evade', uid: c.uid })),
+    ...s.creatures.map((c): Action => ({ a: 'evade', uid: c.uid })), ...s.creatures.map((c): Action => ({ a: 'settle', uid: c.uid })),
     { a: 'draw' }, { a: 'coin' }, { a: 'redraw' },
     ...s.hero.hand.flatMap((_, i): Action[] => [{ a: 'play', i }, { a: 'commit', i }]),
     ...s.hero.play.flatMap(({ id: card }): Action[] => [{ a: 'shed', card }, ...(CARDS[card].aim ? LOC_IDS.map((at): Action => ({ a: 'use', card, at })) : [{ a: 'use', card } as Action])]),
@@ -745,7 +827,7 @@ export function newGame(heroId: HeroId, difficulty: Difficulty, seed: number, ba
   const def = HEROES[heroId];
   const cfg = SCENARIO.difficulty[difficulty];
   const s: GameState = {
-    v: 7, secrets: {}, need: SCENARIO.bell.need, favor: true, heard: 0, flags: [], omen: null, bag: [...BAGS[difficulty]], rng: seed | 0, difficulty, round: 1, actions: SCENARIO.actionsPerRound,
+    v: 8, names: [], due: [], ends: {}, sealed: [], secrets: {}, need: SCENARIO.bell.need, favor: true, heard: 0, flags: [], omen: null, bag: [...BAGS[difficulty]], rng: seed | 0, difficulty, round: 1, actions: SCENARIO.actionsPerRound,
     tide: 0, tideMax: cfg.tideMax, stage: 0, act: 1, lamps: {}, tolls: 0,
     hero: { id: heroId, hp: def.hp - (bag.scarHp ?? 0), luc: def.luc - (bag.scarLuc ?? 0), loc: SCENARIO.start, play: [], hand: [], deck: [...(bag.deck ?? DECKS[heroId].cards), DECKS[heroId].weakness], discard: [], coins: SCENARIO.startCoins, boost: 0, ecos: 0, freeReroll: true },
     creatures: [], nextUid: 1, noise: {},
@@ -760,6 +842,8 @@ export function newGame(heroId: HeroId, difficulty: Difficulty, seed: number, ba
   for (let left = SCENARIO.clues.total - LOC_IDS.length; left > 0;) { const l = run.pick(LOC_IDS); if (s.ecosAt[l] < SCENARIO.clues.max) { s.ecosAt[l]++; left--; } }
   const hidden = run.shuffle(SECRETS.map((x) => x.id)); LOC_IDS.forEach((l, i) => { s.secrets[l] = hidden[i]!; });
   s.tideDeck = run.shuffle(TIDE_CARDS.map((c) => c.id));
+  // Primero llega quien tiene cuentas pendientes contigo; después, otro cualquiera.
+  const mine = nemesisOf(heroId); s.names = [mine, run.pick((Object.keys(NAMED) as NamedId[]).filter((n) => n !== mine))];
   for (const c of cfg.start) run.spawn(c.type, c.at);
   return s;
 }

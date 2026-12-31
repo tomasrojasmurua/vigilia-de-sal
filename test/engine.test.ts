@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canUndo, chance, destination, dispatch, isLegal, legalActions, newGame, nightPlan, route, RuleError, stoneMod } from '../src/core/engine.ts';
+import { canUndo, chance, destination, dispatch, isLegal, legalActions, newGame, nightPlan, route, RuleError, settleDiff, skillFor, skillParts, stoneMod } from '../src/core/engine.ts';
 import { nextRandom } from '../src/core/rng.ts';
 import { ENCOUNTERS } from '../src/content/encounters.ts';
 import { HEROES, HERO_IDS } from '../src/content/heroes.ts';
@@ -8,8 +8,11 @@ import { DECK_SIZE, freshPage, pageOf, settle, swap, swapsFor, upgrade } from '.
 import { SCENARIO } from '../src/content/scenario.ts';
 import { epilogue, facts, intro, VOICES } from '../src/content/story.ts';
 import { LOCATIONS, LOC_IDS } from '../src/content/locations.ts';
-import type { GameState } from '../src/core/types.ts';
-import { play } from '../tools/bot.ts';
+import { CREATURES } from '../src/content/creatures.ts';
+import { NAMED, nemesisOf, SETTLE } from '../src/content/named.ts';
+import { Narrator } from '../src/app/narrator.ts';
+import type { CardId, GameEvent, GameState, HeroId, NamedId } from '../src/core/types.ts';
+import { bot, play } from '../tools/bot.ts';
 
 const fresh = (patch: Partial<GameState> = {}) => ({ ...newGame('ines', 'vigilia', 42), ...patch });
 
@@ -314,12 +317,92 @@ describe('acto final', () => {
   });
   it('todo desenlace tiene un final escrito', () => {
     for (const over of ['victoria', 'cuerpo', 'mente', 'marea', 'huida'] as const) for (const flags of [[], ['aviso', 'lamarca', 'badajo'], ['solo', 'rota']] as GameState['flags'][]) {
-      const e = epilogue({ over, flags, act: 3, hero: { id: 'ines' } }); expect(e.title).toBeTruthy(); expect(e.lines.every(Boolean)).toBe(true);
+      const e = epilogue({ over, flags, act: 3, ends: {}, hero: { id: 'ines' } }); expect(e.title).toBeTruthy(); expect(e.lines.every(Boolean)).toBe(true);
     }
   });
   it('retirarse conserva la experiencia y no deja cicatriz, pero no con criaturas encima', () => {
     const s = dispatch(last(), { a: 'flee' }).state, p = settle(freshPage('ines'), s);
     expect([s.over, p.scarHp + p.scarLuc]).toEqual(['huida', 0]);
     expect(isLegal(last({ creatures: [{ uid: 1, type: 'salobre', loc: 'salar', hp: 2, stun: 0 }] }), { a: 'flee' })).toBe(false);
+  });
+});
+
+describe('enemigos con nombre', () => {
+  const NAMES = Object.keys(NAMED) as NamedId[];
+  const facing = (id: NamedId, hero: HeroId = 'ines', patch: Partial<GameState> = {}) => {
+    const s = newGame(hero, 'vigilia', 7), loc = id === 'vidal' ? 'observatorio' : s.hero.loc;
+    return { ...s, act: 2 as const, canRedraw: false, actions: 3, bag: ['cero' as const], lamps: { faro: 2 }, hero: { ...s.hero, loc, ecos: 3 }, creatures: [{ uid: 90, type: id, loc, hp: CREATURES[id].hp, stun: 0 }], ...patch } as GameState;
+  };
+  const tryOnce = (s: GameState, boost = 9) => dispatch(dispatch({ ...s, hero: { ...s.hero, boost } }, { a: 'settle', uid: 90 }).state, { a: 'cast' });
+
+  it('cada investigador tiene uno propio, y a los demás les cuesta más', () => {
+    expect(new Set(HERO_IDS.map(nemesisOf)).size).toBe(4);
+    for (const h of HERO_IDS) { const n = nemesisOf(h), other = HERO_IDS.find((x) => x !== h)!; expect(settleDiff(facing(n, h), n)).toBeLessThan(settleDiff(facing(n, other), n)); }
+  });
+  it('se resuelven sin pelear: dan su recompensa, experiencia y un final escrito', () => {
+    for (const id of NAMES) {
+      const r = tryOnce(facing(id)); // sobran puntos: cuenta doble
+      expect(r.state.creatures.some((c) => c.uid === 90), id).toBe(false);
+      expect(r.events).toContainEqual({ e: 'named', id, how: 'paz' });
+      expect(r.state.ends[id]).toBe('paz'); expect(r.state.stats.xp).toBeGreaterThanOrEqual(SETTLE.xp);
+    }
+  });
+  it('un acierto justo avanza la mitad y fallar cuesta un golpe', () => {
+    const half = tryOnce(facing('vidal'), 1); expect(half.state.creatures[0]!.calm).toBe(1);
+    const miss = dispatch(dispatch(facing('amalia', 'mateo', { bag: ['hondo'] }), { a: 'settle', uid: 90 }).state, { a: 'cast' }).state;
+    const after = miss.pending ? dispatch(miss, { a: 'accept' }) : null; expect(after!.events.some((e) => e.e === 'strike')).toBe(true);
+  });
+  it('sus condiciones se respetan', () => {
+    const legal = (s: GameState) => isLegal(s, { a: 'settle', uid: 90 });
+    expect(legal(facing('constanza'))).toBe(true); expect(legal(facing('constanza', 'ines', { lamps: {} }))).toBe(false);
+    const u = facing('ulloa'); expect(legal(u)).toBe(true); expect(legal({ ...u, hero: { ...u.hero, ecos: 0 } })).toBe(false);
+    expect(dispatch(u, { a: 'settle', uid: 90 }).state.hero.ecos).toBe(2);
+  });
+  it('la falsa Amalia resta a todos menos a Bautista, y la cuenta que se muestra cuadra', () => {
+    for (const h of HERO_IDS) {
+      const s = facing('amalia', h), alone = { ...s, creatures: [] };
+      expect(skillFor(alone, 'vigor', 'attack') - skillFor(s, 'vigor', 'attack')).toBe(h === 'bautista' ? 0 : 1);
+      expect(skillParts(s, 'vigor', 'attack').reduce((a, p) => a + p.n, 0)).toBe(skillFor(s, 'vigor', 'attack'));
+    }
+  });
+  it('el propio llega al amanecer siguiente de abrir el acto 2', () => {
+    let s: GameState = { ...newGame('elvira', 'vigilia', 3), canRedraw: false }; s = { ...s, creatures: [], hero: { ...s.hero, loc: 'observatorio', ecos: 4 } };
+    s = dispatch(s, { a: 'objective' }).state; expect(s.creatures.some((c) => c.type === 'vidal')).toBe(false);
+    for (let i = 0; i < 12 && !(s.round > 1) && !s.over; i++) s = dispatch(s, s.pending ? bot(s) : { a: 'end' }).state;
+    expect(s.creatures.some((c) => c.type === 'vidal')).toBe(true);
+  });
+});
+
+describe('mazos con personalidad', () => {
+  const holding = (hero: HeroId, id: CardId, patch: Partial<GameState> = {}) => { const s = newGame(hero, 'vigilia', 11); return { ...s, canRedraw: false, creatures: [], ...patch, hero: { ...s.hero, coins: 9, hand: [id], ...patch.hero } } as GameState; };
+  const playIt = (s: GameState) => dispatch(s, { a: 'play', i: 0 });
+  it('Mateo convierte el ruido en golpes, y el ruido se gasta', () => {
+    const s = holding('mateo', 'derrumbe'), at = s.hero.loc, foe = { uid: 5, type: 'doblador' as const, loc: at, hp: 4, stun: 0 };
+    const r = playIt({ ...s, noise: { [at]: 3 }, creatures: [foe] }).state;
+    expect(r.creatures[0]!.hp).toBe(1); expect(r.noise[at] ?? 0).toBe(0);
+  });
+  it('Elvira aparta piedras hasta el amanecer y las recupera todas', () => {
+    const s = holding('elvira', 'frecuencia'), r = playIt(s).state;
+    expect(r.sealed).toHaveLength(3); expect(r.bag).toHaveLength(s.bag.length - 3);
+    let n = r; for (let i = 0; i < 12 && n.round === 1 && !n.over; i++) n = dispatch(n, n.pending ? bot(n) : { a: 'end' }).state;
+    expect(n.sealed).toEqual([]); expect(n.bag.length).toBeGreaterThanOrEqual(s.bag.length);
+  });
+  it('Bautista rinde más en silencio e Inés castiga lo cegado', () => {
+    const q = holding('bautista', 'bronce'); expect(playIt(q).state.actions).toBe(q.actions + 1);
+    const loud = playIt({ ...q, noise: { faro: 2 } }).state; expect([loud.actions, Object.values(loud.noise).reduce((a, b) => a + b, 0)]).toEqual([q.actions, 0]);
+    const s = holding('ines', 'contraluz'), foe = (stun: number) => [{ uid: 5, type: 'doblador' as const, loc: s.hero.loc, hp: 4, stun }];
+    expect(playIt({ ...s, creatures: foe(1) }).state.creatures).toHaveLength(0); expect(playIt({ ...s, creatures: foe(0) }).state.creatures[0]!.hp).toBe(3);
+  });
+});
+
+describe('narrador', () => {
+  it('nombra la causa de cada golpe y nunca deja texto roto', () => {
+    const s0 = newGame('ines', 'vigilia', 5), n = new Narrator(), foe = { uid: 1, type: 'salobre' as const, loc: s0.hero.loc, hp: 2, stun: 0 }, s = { ...s0, creatures: [foe] };
+    const after = (e: GameEvent) => { n.begin(s); n.line(e, s); return n.line({ e: 'strike', uid: 1 } as GameEvent, s); };
+    expect(after({ e: 'provoke' })).toMatch(/otra cosa/); expect(after({ e: 'night' } as GameEvent)).toMatch(/noche/);
+    for (const h of HERO_IDS) for (let seed = 0; seed < 12; seed++) {
+      let g = newGame(h, 'vigilia', seed);
+      for (let i = 0; i < 400 && !g.over; i++) { const r = dispatch(g, bot(g)); n.begin(g); for (const e of r.events) { const l = n.line(e, r.state); if (l) expect(l).not.toMatch(/undefined|NaN|null|\[object/); } g = r.state; }
+    }
   });
 });

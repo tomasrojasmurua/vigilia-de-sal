@@ -7,13 +7,13 @@ export const shared = {
   /** Mapa cenital de luces cálidas (ver lightmap.ts). */
   uLamps: { value: null as THREE.Texture | null },
   uLampRect: { value: new THREE.Vector4(-20, -20, 40, 40) },
-  uFogColor: { value: new THREE.Color(0x0e1f22) },
-  uFogGlow: { value: new THREE.Color(0x2c5a58) },
-  uFogNear: { value: 26 },
-  uFogFar: { value: 62 },
+  uFogColor: { value: new THREE.Color(0x0a1519) },
+  uFogGlow: { value: new THREE.Color(0x25444a) },
+  uFogNear: { value: 17 },
+  uFogFar: { value: 46 },
   uFogFloor: { value: -0.4 },
   uFogHeight: { value: 1.6 },
-  uFogAmount: { value: 0.5 },
+  uFogAmount: { value: 0.78 },
 };
 
 const SCALE: Record<Surface, number> = { figure: 1.7, built: 0.42, ground: 0.24 };
@@ -103,7 +103,7 @@ export function uber(o: UberOptions): UberMaterial {
         { float d=length(vViewPosition);
           float far=smoothstep(uFogNear,uFogFar,d);
           float drift=.5+.5*sin(vW.x*.31+uTime*.13+sin(vW.z*.27-uTime*.09)*1.7);
-          float low=uFogAmount*exp(-max(0.,vW.y-uFogFloor)/uFogHeight)*(.45+.55*drift)*smoothstep(8.,24.,d);
+          float low=uFogAmount*exp(-max(0.,vW.y-uFogFloor)/uFogHeight)*(.45+.55*drift)*smoothstep(7.,19.,d);
           float f=1.-(1.-far)*(1.-low);
           vec3 fc=mix(uFogColor,uFogGlow,low*.55)+lamp.rgb*lamp.rgb*.5*low;
           gl_FragColor.rgb=mix(gl_FragColor.rgb,fc,f*(1.-uGhost)); }`);

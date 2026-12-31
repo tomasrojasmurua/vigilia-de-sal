@@ -30,7 +30,7 @@ export const SCENARIO = {
   /** Etapas de la marea: al cruzar cada parte de la barra, el pueblo cambia. */
   tides: [
     { at: 1 / 3, title: 'Suben los pozos', text: 'El Oyente ya no aguanta el aire. El agua brota en los pozos del pueblo y, con ella, las voces de los que bajaron.', effects: [{ k: 'spawn', creature: 'velo', at: 'observatorio' }, { k: 'noise', n: 2, at: 'estacion' }, { k: 'bag', stone: 'campana' }] },
-    { at: 2 / 3, title: 'Se oye el mar', text: 'Detrás del horizonte hay un ruido largo que no se corta. Es el mar, y viene de vuelta. Queda poco tiempo.', effects: [{ k: 'spawn', creature: 'zancuda', at: 'lecho' }, { k: 'bag', stone: 'm3' }] },
+    { at: 2 / 3, title: 'Se oye el mar', text: 'Detrás del horizonte hay un ruido largo que no se corta. Es el mar, y viene de vuelta. Queda poco tiempo.', effects: [{ k: 'named' }, { k: 'bag', stone: 'm3' }] },
   ] as { at: number; title: string; text: string; effects: Effect[] }[],
   xp: { act: 1, win: 2 },
   difficulty: {

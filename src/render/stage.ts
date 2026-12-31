@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import type { Creature, CreatureId, HeroId, LocId } from '../core/types.ts';
+import { CREATURES } from '../content/creatures.ts';
 import { LOC_IDS } from '../content/locations.ts';
 import { animate, newPose, type Pose, type Species } from './animate.ts';
 import { CameraRig } from './camera.ts';
+import { Crowd } from './crowd.ts';
 import { BagTray } from './bag.ts';
 import { buildFigure, parseFigure, type Figure, type FigureAsset } from './figure.ts';
 import { beacon, Dust, Echoes, Marks, sky, Sparks } from './fx.ts';
@@ -15,7 +17,7 @@ import { parseWorld, pathBetween, type WorldInfo } from './world.ts';
 
 const URLS = import.meta.glob('../assets/*.bin', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 const HEROES: HeroId[] = ['ines', 'mateo', 'elvira', 'bautista'];
-const SPECIES: Species[] = [...HEROES, 'salobre', 'zancuda', 'velo', 'doblador', 'oyente'];
+const SPECIES: Species[] = [...HEROES, ...(Object.keys(CREATURES) as CreatureId[]), 'oyente'];
 
 export type Quality = 'baja' | 'media' | 'alta';
 const TIERS: Record<Quality, { samples: number; dpr: number; shadow: number; relief: number; dust: number }> = {
@@ -26,8 +28,13 @@ const TIERS: Record<Quality, { samples: number; dpr: number; shadow: number; rel
 
 export interface Actor { kind: Species; fig: Figure; mat: UberMaterial; pose: Pose; home: THREE.Vector3; loc: LocId | null; slot: number }
 
+/** Altura aproximada de cada criatura, para etiquetas y retratos. */
+const TALL: Record<CreatureId, number> = { salobre: 1.28, zancuda: 1.95, velo: 1.34, doblador: 1.9, vidal: 1.5, ulloa: 1.85, constanza: 1.6, amalia: 1.52 };
+
+const sizeOf = (k: Species) => (k in CREATURES ? (CREATURES[k as CreatureId].named ? 1.42 : 1.32) : 1.18);
+
 /** Puestos alrededor del centro; el investigador ocupa el centro. */
-const SLOTS: [number, number][] = [[-1.25, -0.25], [1.25, -0.2], [-0.85, 1.15], [1.0, 1.2], [0.05, -1.15], [-2.0, 0.75]];
+const SLOTS: [number, number][] = [[-1.4, -0.2], [1.4, -0.15], [-1.05, 1.25], [1.15, 1.3], [0.05, -1.3], [-2.2, 0.8]];
 
 export class Stage {
   readonly tw = new Tweens();
@@ -37,6 +44,7 @@ export class Stage {
   world!: WorldInfo;
   marks!: Marks;
   echoes!: Echoes;
+  crowd!: Crowd;
   sparks!: Sparks;
   hero: Actor | null = null;
   listener!: Actor;
@@ -53,7 +61,7 @@ export class Stage {
   private readonly lit = new Map<LocId, { mesh: THREE.Mesh; k: number }>();
   private readonly lantern = new THREE.PointLight(0xffa45c, 0, 7.5, 1.5);
   private readonly omen = new THREE.PointLight(0x7dffe0, 0, 16, 1.4);
-  private readonly moon = new THREE.DirectionalLight(0xa9cfd0, 2.7);
+  private readonly moon = new THREE.DirectionalLight(0x8fb6c4, 1.75);
   private readonly dust: Dust;
   private readonly pointScale = { value: 1 };
   private time = 0; private last = 0; private slow = 0; private fast = 0; private scale = 1; private shadowAge = 0; private raf = 0;
@@ -79,9 +87,9 @@ export class Stage {
 
   // ---------- carga ----------
   async load(progress: (k: number) => void) {
-    let done = 0; const total = SPECIES.length + 2;
+    let done = 0; const total = SPECIES.length + 4;
     const get = async (n: string) => { const r = await fetch(URLS[`../assets/${n}.bin`]!); if (!r.ok) throw new Error(`No se pudo cargar ${n}`); const b = await r.arrayBuffer(); progress(++done / total); return b; };
-    const [w] = await Promise.all([get('world'), ...SPECIES.map(async (s) => this.assets.set(s, parseFigure(await get(s))))]);
+    const [w, e1, e2] = await Promise.all([get('world'), get('estatua1'), get('estatua2'), ...SPECIES.map(async (s) => this.assets.set(s, parseFigure(await get(s))))]);
     const { info, ground, built } = parseWorld(w as ArrayBuffer);
     this.world = info;
     this.reliefs = makeReliefs(this.renderer, this.tier.relief);
@@ -91,7 +99,8 @@ export class Stage {
       const m = new THREE.Mesh(g, uber({ surface, relief: this.reliefs[surface] }));
       m.castShadow = surface === 'built'; m.receiveShadow = true; m.matrixAutoUpdate = false; m.frustumCulled = false; s.add(m);
     }
-    s.add(sky(), new THREE.HemisphereLight(0x6f9a9c, 0x2a1f18, 0.62), this.lantern, this.omen);
+    this.crowd = new Crowd([e1, e2].map((b) => parseFigure(b as ArrayBuffer).geometry), uber({ surface: 'figure', relief: this.reliefs.figure, rim: 0.3 }), info, ground); this.crowd.set(0); s.add(...this.crowd.meshes);
+    s.add(sky(), new THREE.HemisphereLight(0x5a7f88, 0x1c1614, 0.72), this.lantern, this.omen);
     const d = this.moon, c = d.shadow.camera;
     d.position.set(-15, 21, -9); d.castShadow = true; d.shadow.mapSize.setScalar(this.tier.shadow);
     c.left = -21; c.right = 21; c.top = 17; c.bottom = -17; c.near = 4; c.far = 52; d.shadow.bias = -0.0006; d.shadow.normalBias = 0.035;
@@ -106,9 +115,9 @@ export class Stage {
   }
   private make(kind: Species): Actor {
     const hero = HEROES.includes(kind as HeroId);
-    const mat = uber({ surface: 'figure', relief: this.reliefs.figure, rim: hero ? 0.5 : kind === 'oyente' ? 0.22 : 0.62 });
+    const mat = uber({ surface: 'figure', relief: this.reliefs.figure, rim: hero ? 0.5 : kind === 'oyente' ? 0.22 : 2.1 });
     const fig = buildFigure(this.assets.get(kind)!, mat);
-    if (kind !== 'oyente') fig.mesh.scale.setScalar(1.18);
+    if (kind !== 'oyente') fig.mesh.scale.setScalar(sizeOf(kind));
     this.scene.add(fig.mesh);
     return { kind, fig, mat, pose: newPose(), home: new THREE.Vector3(), loc: null, slot: 0 };
   }
@@ -172,7 +181,7 @@ export class Stage {
   }
   /** Surge del suelo, de la niebla o de la sal. */
   async emerge(uid: number) {
-    const a = this.creatures.get(uid)!, m = a.fig.mesh, y = m.position.y, depth = a.kind === 'velo' ? -0.6 : a.kind === 'zancuda' ? 2 : 1.4;
+    const a = this.creatures.get(uid)!, m = a.fig.mesh, y = m.position.y, depth = a.kind === 'velo' || a.kind === 'amalia' ? 0.5 : a.kind === 'zancuda' ? 2 : 1.4;
     this.sparks.burst(m.position.clone().setY(y + 0.15), 0xbfe8dc, 45, 2.2);
     await this.tw.run(0.75, (k) => { m.position.y = y - depth * (1 - k); a.mat.fx.uDissolve.value = Math.max(0, 0.95 * (1 - k * 1.1)); }, ease.out);
     a.mat.fx.uDissolve.value = 0;
@@ -206,7 +215,7 @@ export class Stage {
   }
   async hurtCreature(uid: number, dead: boolean) {
     const a = this.creatures.get(uid); if (!a) return;
-    const p = a.fig.mesh.position.clone(); p.y += a.kind === 'zancuda' || a.kind === 'doblador' ? 1.2 : 0.7;
+    const p = a.fig.mesh.position.clone(); p.y += TALL[a.kind as CreatureId] * 0.62;
     this.sparks.burst(p, 0xffe2b8, dead ? 70 : 28, dead ? 3.4 : 2.4); this.rig.shake(dead ? 0.12 : 0.07);
     await this.tw.run(0.34, (k) => { a.pose.hit = Math.sin(k * Math.PI); a.mat.fx.uFlash.value = (1 - k) * 0.6; }, ease.lin);
     if (!dead) return;
@@ -214,6 +223,15 @@ export class Stage {
     await this.tw.run(0.55, (k) => { a.mat.fx.uDissolve.value = k; a.fig.mesh.position.y = y - 0.25 * k; a.pose.hit = k * 0.6; }, ease.lin);
     this.drop(a); this.creatures.delete(uid); this.renderer.shadowMap.needsUpdate = true;
   }
+  /** Se va en paz: se apaga despacio, con chispas cálidas. */
+  async restCreature(uid: number) {
+    const a = this.creatures.get(uid); if (!a) return;
+    this.sparks.burst(a.fig.mesh.position.clone().setY(a.fig.mesh.position.y + TALL[a.kind as CreatureId] * 0.7), 0xffc27a, 90, 1.4, 3);
+    await this.tw.run(1.5, (k) => { a.mat.fx.uDissolve.value = k; }, ease.lin);
+    this.drop(a); this.creatures.delete(uid); this.renderer.shadowMap.needsUpdate = true;
+  }
+  /** Los vecinos de sal aumentan con la marea. */
+  setCrowd(k: number) { if (this.crowd.set(k)) this.renderer.shadowMap.needsUpdate = true; }
   setStun(uid: number, on: boolean) { const a = this.creatures.get(uid); if (a) a.pose.stun = on ? 1 : 0; }
 
   // ---------- mundo ----------
@@ -221,7 +239,7 @@ export class Stage {
     const [x, y, z] = this.world.nodes[loc];
     // En el salar la cámara baja para que el Oyente entre en cuadro.
     const low = loc === 'salar';
-    this.rig.look(x, y + (low ? 1.7 : 0.65), z - 0.35, { dist: low ? 15 : 11.5, pitch: low ? 0.36 : 0.7, yaw: 0, ...o });
+    this.rig.look(x, y + (low ? 1.7 : 0.65), z - 0.35, { dist: low ? 13.5 : 10.4, pitch: low ? 0.36 : 0.7, yaw: 0, ...o });
   }
   /** Enciende una de las tres luces. `instant` se usa al retomar una partida. */
   async lightLamp(loc: LocId, instant = false) {
@@ -252,13 +270,13 @@ export class Stage {
 
   /** Retrato de busto para la interfaz. */
   portrait(id: HeroId | CreatureId, size = 160): string {
-    const foe = !(HEROES as string[]).includes(id), tall = id === 'zancuda' || id === 'doblador';
+    const foe = !(HEROES as string[]).includes(id);
     const a = this.make(id), cam = new THREE.PerspectiveCamera(20, 1, 0.1, 10), s = new THREE.Scene(), rt = new THREE.WebGLRenderTarget(size, size, { samples: 4, type: THREE.UnsignedByteType });
     this.scene.remove(a.fig.mesh); s.add(a.fig.mesh); animate(id, a.fig, a.pose, 1.2); a.fig.mesh.rotation.y = 0.32; a.fig.mesh.updateMatrixWorld(true);
     const near = shared.uFogNear.value, far = shared.uFogFar.value, amt = shared.uFogAmount.value; shared.uFogNear.value = 900; shared.uFogFar.value = 999; shared.uFogAmount.value = 0;
     const k = new THREE.DirectionalLight(0xffc890, 2.6); k.position.set(1.6, 1.6, 2.2); const r = new THREE.DirectionalLight(0x7cc8c4, 2.4); r.position.set(-2, 1.4, -1.4);
     s.add(k, r, new THREE.HemisphereLight(0x8fb4b4, 0x2a1c14, 0.7)); s.background = new THREE.Color(0x0c1a1c);
-    if (foe) { const y = tall ? 1.45 : 0.85; cam.fov = 34; cam.updateProjectionMatrix(); cam.position.set(0, y + 0.1, tall ? 3.7 : 2.7); cam.lookAt(0, y, 0); } else { cam.position.set(0, 1.08, 1.75); cam.lookAt(0, 1.02, 0); }
+    if (foe) { const t = TALL[id as CreatureId] * sizeOf(id), y = t * 0.63; cam.fov = 34; cam.updateProjectionMatrix(); cam.position.set(0, y + 0.06, id === 'ulloa' || id === 'constanza' ? t * 1.7 : t * 1.45); cam.lookAt(0, y, 0); } else { cam.position.set(0, 1.08, 1.75); cam.lookAt(0, 1.02, 0); }
     this.renderer.setRenderTarget(rt); this.renderer.clear(); this.renderer.render(s, cam);
     const px = new Uint8Array(size * size * 4); this.renderer.readRenderTargetPixels(rt, 0, 0, size, size, px); this.renderer.setRenderTarget(null);
     shared.uFogNear.value = near; shared.uFogFar.value = far; shared.uFogAmount.value = amt;
@@ -275,11 +293,11 @@ export class Stage {
   }
   private readonly V = new THREE.Vector3(); private readonly O = { x: 0, y: 0, ok: true };
   nodeOnScreen(l: LocId, lift = 0.2) { const [x, y, z] = this.world.nodes[l]; return this.project(this.V.set(x, y + lift, z), this.O); }
-  headOnScreen(a: Actor) { const p = a.fig.mesh.position, h = { zancuda: 2.3, doblador: 2.35, velo: 1.75 }[a.kind as string] ?? 1.45; return this.project(this.V.set(p.x, p.y + h, p.z), this.O); }
+  headOnScreen(a: Actor) { const p = a.fig.mesh.position, h = (TALL[a.kind as CreatureId] ?? 1.06) * sizeOf(a.kind) + 0.12; return this.project(this.V.set(p.x, p.y + h, p.z), this.O); }
   /** Criatura o lugar bajo el dedo, con margen generoso. */
   pick(x: number, y: number): { creature?: number; loc?: LocId } {
     let best = 46, out: { creature?: number; loc?: LocId } = {};
-    for (const [uid, a] of this.creatures) { const p = a.fig.mesh.position, s = this.project(this.V.set(p.x, p.y + (a.kind === 'zancuda' || a.kind === 'doblador' ? 1.1 : 0.6), p.z), this.O), d = Math.hypot(s.x - x, s.y - y); if (d < best) { best = d; out = { creature: uid }; } }
+    for (const [uid, a] of this.creatures) { const p = a.fig.mesh.position, s = this.project(this.V.set(p.x, p.y + TALL[a.kind as CreatureId] * 0.55, p.z), this.O), d = Math.hypot(s.x - x, s.y - y); if (d < best) { best = d; out = { creature: uid }; } }
     if (out.creature !== undefined && best < 34) return out;
     best = Math.min(best, 80) + 20;
     for (const l of LOC_IDS) { const s = this.nodeOnScreen(l, 0.3), d = Math.hypot(s.x - x, (s.y - y) * 1.2); if (d < best) { best = d; out = { loc: l }; } }
@@ -313,7 +331,7 @@ export class Stage {
     if (this.hero) {
       pose(this.hero); const p = this.hero.fig.mesh.position;
       if (!this.hero.pose.walk && !this.hero.pose.strike) this.turn(this.hero, 0.25 * Math.sin(t * 0.2), 1 - Math.exp(-dt * 4));
-      this.lantern.position.set(p.x + 0.35, p.y + 0.95, p.z + 0.75); this.lantern.intensity = 6 + Math.sin(t * 9) * 0.35 + Math.sin(t * 23) * 0.25;
+      this.lantern.position.set(p.x + 0.35, p.y + 0.95, p.z + 0.75); this.lantern.intensity = 10 + Math.sin(t * 9) * 0.35 + Math.sin(t * 23) * 0.25;
       this.dust.follow(p);
       for (const a of this.creatures.values()) if (a.loc === this.hero.loc && !a.pose.walk && !a.pose.strike) this.turn(a, Math.atan2(p.x - a.fig.mesh.position.x, p.z - a.fig.mesh.position.z), 1 - Math.exp(-dt * 3));
     } else if (this.lineup.size) { const [x, y, z] = this.world.nodes.pulperia; this.lantern.position.set(x, y + 1.4, z + 2.4); this.lantern.intensity = 11; } else this.lantern.intensity = 0;

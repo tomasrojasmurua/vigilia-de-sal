@@ -47,14 +47,14 @@ export function ground(x: number, z: number, h: number, slope: number): GroundVe
   const n = fbm(x * 0.8, 3, z * 0.8, 4), salt = smooth(1.15, 0.85, Math.hypot((x - 5.4) / 9.5, (z + 11) / 8.2) + n * 0.12);
   const sea = smooth(0.5, 1.7, shore(x, z) + n * 0.6), p = pathInfo(x, z), way = smooth(0.75, 0.35, p.d + n * 0.4);
   const rock = smooth(0.45, 0.95, slope + n * 0.3);
-  let c: [number, number, number] = [0.27, 0.205, 0.145];
+  let c: [number, number, number] = [0.155, 0.125, 0.1];
   const to = (q: [number, number, number], t: number) => { c = c.map((v, i) => mix(v, q[i]!, t)) as typeof c; };
-  to([0.17, 0.135, 0.11], rock);
-  to([0.56, 0.54, 0.49], salt);
-  to([0.085, 0.088, 0.078], sea);
+  to([0.1, 0.085, 0.075], rock);
+  to([0.4, 0.4, 0.385], salt);
+  to([0.045, 0.05, 0.048], sea);
   // bancos de sal que dejó el agua al irse
-  to([0.42, 0.42, 0.38], sea * smooth(0.12, 0.4, fbm(x * 0.55, 8, z * 0.55, 3)) * 0.75);
-  to([0.33, 0.265, 0.19], way * (1 - salt * 0.7) * (1 - sea * 0.4) * 0.8);
+  to([0.27, 0.28, 0.265], sea * smooth(0.12, 0.4, fbm(x * 0.55, 8, z * 0.55, 3)) * 0.75);
+  to([0.2, 0.17, 0.135], way * (1 - salt * 0.7) * (1 - sea * 0.4) * 0.8);
   const k = 1 + n * 0.45; c = c.map((v) => v * k) as typeof c;
   const L: [number, number, number, number] = [rock + 0.12, (1 - rock) * (1 - salt) * (1 - way), salt * (1 - way * 0.6), way];
   const sum = L.reduce((a, b) => a + b, 0);

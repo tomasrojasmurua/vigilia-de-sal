@@ -1,5 +1,5 @@
 /** Todo el sonido se sintetiza en vivo: sin archivos, sin descargas y sin derechos de terceros. */
-export type Voice = 'salobre' | 'zancuda' | 'velo' | 'doblador' | 'oyente';
+export type Voice = 'salobre' | 'zancuda' | 'velo' | 'doblador' | 'vidal' | 'ulloa' | 'constanza' | 'amalia' | 'oyente';
 
 /** Modo frigio sobre re, con la quinta rebajada que aparece cuando sube la tensión. */
 const SCALE = [0, 1, 3, 5, 7, 8, 10], ROOT = 73.42;
@@ -121,6 +121,10 @@ export class Audio {
       case 'zancuda': for (let i = 0; i < 7; i++) this.tone({ f: 640 + 170 * Math.sin(i * 2), to: 240, type: 'square', d: 0.045, v: 0.05, lp: 1600, at: (this.ctx?.currentTime ?? 0) + i * 0.065, send: 0.9 }); this.tone({ f: 190, to: 520, type: 'sawtooth', a: 0.3, d: 0.5, v: 0.09, lp: 1200, send: 1, at: (this.ctx?.currentTime ?? 0) + 0.35 }); break;
       case 'velo': for (const f of [700, 1130, 2500]) this.hiss({ f, to: f * 0.8, q: 13, a: 0.35, d: 1.1, v: 0.3, send: 1.3 }); this.tone({ f: 392, to: 370, a: 0.4, d: 1.1, v: 0.05, send: 1.4 }); break;
       case 'doblador': this.bell(74, 0.34, 4.5); this.tone({ f: 58, to: 38, type: 'sawtooth', a: 0.15, d: 1.2, v: 0.32, lp: 300, send: 0.4 }); break;
+      case 'vidal': this.hiss({ f: 480, to: 900, q: 9, a: 0.5, d: 1.3, v: 0.4, send: 0.9 }); this.tone({ f: 147, to: 139, type: 'triangle', a: 0.4, d: 1.5, v: 0.14, lp: 700, send: 1 }); for (let i = 0; i < 5; i++) this.tone({ f: 2100, to: 1500, type: 'triangle', d: 0.03, v: 0.05, at: (this.ctx?.currentTime ?? 0) + i * 0.16, send: 0.5 }); break;
+      case 'ulloa': for (const f of [48, 72, 101]) this.tone({ f, to: f * 0.8, type: 'sawtooth', a: 0.25, d: 1.7, v: 0.26, lp: 340, send: 0.5 }); this.hiss({ f: 260, to: 90, q: 1, a: 0.2, d: 1.2, v: 0.5, send: 0.5 }); this.crackle(12); break;
+      case 'constanza': for (const [f, d] of [[196, 0], [207, 0.12], [233, 0.3], [185, 0.45], [220, 0.2]] as const) this.tone({ f, to: f * 0.86, type: 'triangle', a: 0.5, d: 1.6, v: 0.09, lp: 900, at: (this.ctx?.currentTime ?? 0) + d, send: 1.3 }); this.hiss({ f: 320, to: 760, q: 2, a: 0.6, d: 1.5, v: 0.3, send: 0.8 }); break;
+      case 'amalia': [23, 25, 21, 18].forEach((n, i) => this.tone({ f: hz(n), to: hz(n) * 0.97, a: 0.08, d: 0.8, v: 0.07, at: (this.ctx?.currentTime ?? 0) + i * 0.24, send: 1.5 })); this.tone({ f: 61, to: 49, type: 'sawtooth', a: 0.7, d: 1.6, v: 0.16, lp: 260, send: 0.8 }); break;
       case 'oyente': for (const [f, d] of [[36, 0], [54, 7], [76.5, -9], [108, 12]] as const) this.tone({ f, to: f * 0.72, type: 'sawtooth', a: 0.6, d: 2.6, v: 0.24, lp: 420, detune: d, send: 1 }); this.hiss({ f: 160, to: 720, q: 3, a: 0.9, d: 1.6, v: 0.4, send: 1 }); break;
     }
   }

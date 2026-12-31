@@ -22,14 +22,16 @@ void main(){ vec2 q=vUv-.5; float r=dot(q,q);
   c*=uExposure*mix(1.,smoothstep(.62,.08,r*(1.15+.5*uDread)),.72);
   c=mix(c,vec3(dot(c,vec3(.3,.6,.1)))*vec3(.75,1.02,1.),.45*uDread);
   c=agx(c);
-  c=mix(c,c*vec3(.93,1.02,1.03)+vec3(-.004,.004,.008),1.-smoothstep(0.,.45,c.g));
+  // Tinta fría en las sombras; solo lo cálido conserva su color.
+  float lum=dot(c,vec3(.3,.6,.1)), warm=smoothstep(.02,.22,c.r-c.b); c=mix(mix(vec3(lum)*vec3(.88,1.,1.05),c,.52),c,warm);
+  c=mix(c,c*vec3(.86,1.,1.05)+vec3(-.006,.001,.005),1.-smoothstep(0.,.4,c.g));
   float g=fract(sin(dot(gl_FragCoord.xy+fract(uTime)*61.,vec2(12.9898,78.233)))*43758.5453)-.5;
   gl_FragColor=vec4(clamp(c+g*.028,0.,1.)*uFade,1.); }`;
 
 export class Post {
   readonly uniforms = {
     tScene: { value: null as THREE.Texture | null }, tSoft: { value: null as THREE.Texture | null }, tBloom: { value: null as THREE.Texture | null },
-    uTime: { value: 0 }, uFocus: { value: 0.5 }, uTilt: { value: 1 }, uDread: { value: 0 }, uFade: { value: 0 }, uExposure: { value: 1.28 }, uRes: { value: new THREE.Vector2() },
+    uTime: { value: 0 }, uFocus: { value: 0.5 }, uTilt: { value: 1 }, uDread: { value: 0 }, uFade: { value: 0 }, uExposure: { value: 1.42 }, uRes: { value: new THREE.Vector2() },
   };
   target: THREE.WebGLRenderTarget;
   private mips: THREE.WebGLRenderTarget[] = [];

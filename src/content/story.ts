@@ -1,4 +1,5 @@
-import type { CreatureId, Flag, GameState, HeroId, LocId, Outcome } from '../core/types.ts';
+import { NAMED } from './named.ts';
+import type { CreatureId, NamedId, Flag, GameState, HeroId, LocId, Outcome } from '../core/types.ts';
 
 /**
  * La historia de «La bahía vacía». El mundo completo está explicado en docs/mundo.md:
@@ -88,6 +89,7 @@ export const TALES: Record<CreatureId, string> = {
   zancuda: 'Vivía en el fondo del mar. El mar se fue sin ella, y ahora lo busca por las calles.',
   velo: 'La voz de alguien que bajó. Se quedó sin cuerpo, y el tuyo le sirve.',
   doblador: 'Tocaba las campanas del puerto. El Oyente le encadenó una para que llame a los demás.',
+  vidal: NAMED.vidal.arrive, ulloa: NAMED.ulloa.arrive, constanza: NAMED.constanza.arrive, amalia: NAMED.amalia.arrive,
 };
 
 /** Finales. `lines` acumula lo que pasó según lo decidido. */
@@ -104,12 +106,13 @@ const HOME: Record<HeroId, string> = {
   elvira: 'Vuelves a escuchar la grabación. Al minuto doce ya no respira nadie. Solo hay mar.',
   bautista: 'No oyes la campana ni las olas. Pero pones la mano en la arena, y la arena tiembla con cada una.',
 };
-export function epilogue(s: Pick<GameState, 'over' | 'flags' | 'act'> & { hero: Pick<GameState['hero'], 'id'> }): { title: string; lines: string[] } {
+export function epilogue(s: Pick<GameState, 'over' | 'flags' | 'act' | 'ends'> & { hero: Pick<GameState['hero'], 'id'> }): { title: string; lines: string[] } {
   const end = ENDINGS[s.over!], has = (f: Flag) => s.flags.includes(f), lines = [end.text];
   if (s.over === 'victoria') {
     lines.push(has('aviso') ? 'Los que mandaste a los cerros bajan a mediodía con sus niños y sus colchones. Están todos.' : 'Los vecinos despiertan sin saber qué tan cerca estuvo. Tú se lo contarás, o no.');
     if (has('lamarca')) lines.push('Lamarca se entrega en la Estación con los planos de la galería once bajo el brazo.');
     if (has('solo')) lines.push('De Lamarca solo aparecen los zapatos, muy bien lustrados, a la orilla del Salar.');
+    for (const [n, how] of Object.entries(s.ends)) if (how === 'paz') lines.push(NAMED[n as NamedId].peace.end);
     lines.push(HOME[s.hero.id]);
     lines.push(has('badajo') ? 'Tres días después llega un telegrama desde Caleta Sombra, al norte: «EL MAR SE FUE ANOCHE». En tu maleta, el badajo da un golpe suave.' : 'Tres días después llega un telegrama desde Caleta Sombra, al norte: «EL MAR SE FUE ANOCHE». Y ya no hay campana.');
   } else if (has('aviso')) lines.push('Desde los cerros, los vecinos que avisaste ven apagarse el puerto. Están vivos gracias a ti.');
@@ -121,6 +124,7 @@ export function facts(s: GameState): { text: string; who?: string }[] {
   const all: { text: string; who?: string }[] = VOICES.slice(0, s.heard).map((v) => ({ text: v.fact, who: v.who }));
   if (s.act > 1) all.push({ text: 'Tres luces dejan quieto al Oyente. La campana del Salar lo hace dormir.', who: 'Las cuatro voces juntas' });
   if (s.act > 1) for (const [l, x] of Object.entries(LAMPS)) if ((s.lamps[l as LocId] ?? 0) >= 2) all.push({ text: x.fact });
+  for (const [n, how] of Object.entries(s.ends)) all.push({ text: how === 'paz' ? NAMED[n as NamedId].peace.fact : NAMED[n as NamedId].slain.fact });
   if (s.flags.includes('aviso')) all.push({ text: 'Los vecinos subieron a los cerros. Los avisaste tú.' });
   if (s.flags.includes('secreto')) all.push({ text: 'El pueblo no sabe que el mar puede caerle encima.' });
   if (s.flags.includes('lamarca')) all.push({ text: 'Lamarca no bajó. Te dio su lámpara.' });

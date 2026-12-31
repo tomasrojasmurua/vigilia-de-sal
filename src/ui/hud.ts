@@ -1,9 +1,10 @@
-import { attackDamage, canInsist, canPlay, chance, destination, encounterById, engagedWith, isLegal, litLamps, matching, nightPlan, objectiveReady, route, skillFor, stoneMod, tideCardById, WIDE } from '../core/engine.ts';
-import type { Action, Attr, CardId, Effect, GameEvent, GameState, LocId, StoneId } from '../core/types.ts';
+import { active, attackDamage, canInsist, canPlay, chance, destination, encounterById, engagedWith, isLegal, litLamps, matching, nightPlan, objectiveReady, route, settleDiff, skillFor, skillParts, stoneMod, tideCardById, WIDE } from '../core/engine.ts';
+import type { Action, Attr, CardId, Effect, GameEvent, GameState, LocId, NamedId, StoneId } from '../core/types.ts';
 import { CARDS, isBurden } from '../content/cards.ts';
 import { CREATURES } from '../content/creatures.ts';
 import { HEROES } from '../content/heroes.ts';
 import { LOCATIONS, LOC_IDS } from '../content/locations.ts';
+import { NAMED, SETTLE } from '../content/named.ts';
 import { STONES, STONE_IDS } from '../content/stones.ts';
 import { SCENARIO } from '../content/scenario.ts';
 import { facts, type Page } from '../content/story.ts';
@@ -30,6 +31,17 @@ export const tell = (fx: readonly Effect[]): string[] => fx.flatMap((f): string[
     default: return [];
   }
 });
+/** Las etapas de una ronda, en el orden en que ocurren. */
+export type Phase = 'dia' | 'criaturas' | 'encuentro' | 'marea' | 'alba';
+const ROUND: { id: Phase; name: string; text: string }[] = [
+  { id: 'dia', name: 'Día', text: 'Tienes 3 acciones: moverte, investigar, jugar cartas, atacar.' },
+  { id: 'criaturas', name: 'Criaturas', text: 'Las que están contigo te golpean. Las demás van hacia el lugar con más ruido.' },
+  { id: 'encuentro', name: 'Encuentro', text: 'Algo te pasa donde terminaste el día, y decides qué hacer. Con una criatura encima, no hay encuentro.' },
+  { id: 'marea', name: 'Marea', text: 'El mar se acerca una noche más, y se da vuelta una carta de la noche.' },
+  { id: 'alba', name: 'Amanecer', text: 'Robas 1 carta, recibes 1 ficha y recuperas tus acciones.' },
+];
+const ATTR: Record<Attr, string> = { vigor: 'vigor', ingenio: 'ingenio', temple: 'temple' };
+const phaseOf = (s: GameState): Phase => { const p = s.pending; if (!p) return 'dia'; if (p.kind === 'encounter') return encounterById(p.id).loc ? 'encuentro' : 'dia'; return p.source.t === 'tide' ? 'marea' : p.source.t === 'choice' ? 'encuentro' : 'dia'; };
 const SHORT: Partial<Record<LocId, string>> = { faro: 'el Faro', capilla: 'la Capilla', socavon: 'el Socavón' };
 const join = (l: string[]) => l.length > 1 ? `${l.slice(0, -1).join(', ')} y ${l.at(-1)}` : l[0] ?? '';
 const percent = (p: number) => `${Math.round(p * 100)}%`;
@@ -83,9 +95,26 @@ export class Hud {
     const tk = `${v.tide}/${s.tideMax}`;
     if (this.tide.dataset.k !== tk) {
       this.tide.dataset.k = tk; this.tide.innerHTML = Array.from({ length: s.tideMax }, (_, i) => `<i class="${i < v.tide ? 'on' : ''} ${SCENARIO.tides.some((t) => Math.ceil(s.tideMax * t.at) === i + 1) ? 'mark' : ''}"></i>`).join('');
-      const n = s.tideMax - v.tide; this.left.textContent = n === 1 ? 'El mar vuelve esta noche' : `El mar vuelve en ${n} noches`; this.left.classList.toggle('low', n <= 4);
+      this.nights = s.tideMax - v.tide; if (this.step === 'dia') this.drawPhase(s);
       this.tide.setAttribute('aria-label', `Marea ${v.tide} de ${s.tideMax}`); this.tide.classList.toggle('low', s.tideMax - v.tide <= 4); this.bump(this.tide);
     }
+  }
+  // ---------- en qué momento de la ronda estamos ----------
+  private step: Phase = 'dia'; private nights = 0;
+  phase(p: Phase, s: GameState) { this.step = p; this.drawPhase(s); }
+  private drawPhase(s: GameState) {
+    const n = this.nights, day = this.step === 'dia'; this.left.classList.toggle('steps', !day); this.left.classList.toggle('low', day && n <= 4);
+    this.left.innerHTML = day ? `<b>Día ${s.round}</b> ${n === 1 ? 'El mar vuelve esta noche' : `El mar vuelve en ${n} noches`}` : ROUND.slice(1).map((r) => `<span class="${r.id === this.step ? 'on' : ''}">${r.name}</span>`).join('');
+  }
+  /** Lo que acaba de ocurrir y por qué. Queda anotado en el cuaderno. */
+  private readonly log: { round: number; text: string }[] = [];
+  tell(text: string, round: number) { this.say(text); if (this.log.at(-1)?.text !== text) this.log.push({ round, text }); if (this.log.length > 60) this.log.shift(); }
+  /** Las etapas de una ronda, explicadas antes de la primera noche. */
+  round(): Promise<void> {
+    return new Promise((done) => {
+      this.showPanel('note brief cycle', [el('small', '', ['Terminaste el día']), el('h3', '', ['Qué pasa cada noche']), el('ol', 'steps', ROUND.slice(1).map((r) => el('li', '', [], `<b>${r.name}.</b> ${r.text}`))), button('choice gold', 'Entendido', () => this.release?.())]);
+      this.onTap(done);
+    });
   }
   private bump(e: HTMLElement) { e.classList.remove('bump'); void e.offsetWidth; e.classList.add('bump'); }
 
@@ -95,6 +124,7 @@ export class Hud {
     this.meters({ hp: s.hero.hp, luc: s.hero.luc, ecos: s.hero.ecos, coins: s.hero.coins, tide: s.tide }, s);
     this.progress(s); this.renderTags(s);
     this.omen.textContent = s.omen && !s.over ? SCENARIO.omens[s.omen].text : ''; this.omen.classList.toggle('show', !!s.omen && !s.pending);
+    if (!busy) this.phase(phaseOf(s), s);
     this.renderCards(s, busy); this.renderActions(s, busy); this.renderChips(s);
     if (!busy) this.renderPending(s);
   }
@@ -133,13 +163,19 @@ export class Hud {
     if (s.actions > 0) {
       if (foes[0]) add('vigor', 'Atacar', { a: 'attack', uid: foes[0].uid }, 'hot', odds('vigor', 'attack', CREATURES[foes[0].type].fight));
       if (bound[0]) add('zafarse', 'Zafarse', { a: 'evade', uid: bound[0].uid }, '', odds('ingenio', 'slip', CREATURES[bound[0].type].evade));
+      const soul = foes.find((c) => CREATURES[c.type].named);
+      if (soul) {
+        const id = soul.type as NamedId, n = NAMED[id].settle, ok = n.ready(s);
+        add('temple', n.label, { a: 'settle', uid: soul.uid }, 'peace', ok ? `<em>${percent(chance(s, skillFor(s, n.attr, 'settle'), settleDiff(s, id)))}${soul.calm ? ` · ${soul.calm} de ${SETTLE.need}` : ''}</em>` : `<em>${n.missing}</em>`);
+        (this.acts.lastElementChild as HTMLButtonElement).disabled = !ok;
+      }
       if (objectiveReady(s)) add('goal', s.act === 2 && s.hero.loc === SCENARIO.bell.at ? 'Ir a la campana' : SCENARIO.acts[s.act].button, { a: 'objective' }, `${s.act === 2 && s.hero.loc === SCENARIO.bell.at ? '' : 'gold'} ${risk}`, s.act === 1 ? '' : s.act === 2 && s.hero.loc === SCENARIO.bell.at ? `<em>+${dark * SCENARIO.bell.perDark} toques</em>` : s.act === 2 ? odds('temple', 'lamp', SCENARIO.lamps.diff) : odds('temple', 'toll', SCENARIO.bell.diff));
       else if (s.act === 1 && s.hero.loc === SCENARIO.decipher.at) { add('goal', SCENARIO.acts[1].button, { a: 'objective' }, '', `<em>${s.hero.ecos} de ${SCENARIO.decipher.ecos}</em>`); (this.acts.lastElementChild as HTMLButtonElement).disabled = true; }
       if (isLegal(s, { a: 'search' })) add('search', 'Investigar', { a: 'search' }, `${s.act === 1 && s.hero.ecos < SCENARIO.decipher.ecos ? 'gold' : ''} ${risk}`, odds('ingenio', 'search', LOCATIONS[s.hero.loc].diff));
       const sp = LOCATIONS[s.hero.loc].special;
       if (sp && isLegal(s, { a: 'special' })) add('special', sp.label, { a: 'special' }, risk, `${sp.cost ? `<em>−${sp.cost}${icon('eco')}</em>` : ''}${gains(sp.effects)}`);
     }
-    const end = button(`act end ${s.actions ? '' : 'gold'}`, `${icon('end')}<span>Terminar</span><div class="left">${Array.from({ length: Math.max(3, s.actions) }, (_, i) => `<i class="${i < s.actions ? 'on' : ''}"></i>`).join('')}</div>`, () => this.on.act({ a: 'end' }), `Terminar la ronda. Quedan ${s.actions} acciones`);
+    const end = button(`act end ${s.actions ? '' : 'gold'}`, `${icon('end')}<span>Terminar día</span><div class="left">${Array.from({ length: Math.max(3, s.actions) }, (_, i) => `<i class="${i < s.actions ? 'on' : ''}"></i>`).join('')}</div>`, () => this.on.act({ a: 'end' }), `Terminar la ronda. Quedan ${s.actions} acciones`);
     this.acts.append(end);
     this.fan.classList.toggle('tight', this.acts.childElementCount > 5 && s.hero.hand.length > 5);
   }
@@ -153,12 +189,13 @@ export class Hud {
     }));
     if (!s.hero.hand.length && !testing) this.fan.append(button('mini empty', icon('mano'), () => { if (!busy) this.openTray(-1); }, 'Abrir mano'));
     if (this.open && !s.hero.play.some((p) => p.id === this.open)) this.open = null;
-    this.play.replaceChildren(...s.hero.play.map((p) => playToken(p, this.open === p.id ? 'open' : '', () => { this.open = this.open === p.id ? null : p.id; this.setAim(null); this.render(this.s!, busy); })));
+    this.play.replaceChildren(...s.hero.play.map((p) => playToken(p, `${this.open === p.id ? 'open' : ''} ${CARDS[p.id].bonus?.when ? (active(s, p.id) ? 'lit' : 'off') : ''}`, () => { this.open = this.open === p.id ? null : p.id; this.setAim(null); this.render(this.s!, busy); })));
     if (busy || s.pending) this.closeTray(); else if (this.tray.classList.contains('show')) this.drawTray();
     this.tip.replaceChildren(); this.tip.classList.toggle('show', !!this.open && !busy && !this.aiming);
     if (!this.open || busy || this.aiming) return;
     const id = this.open, c = CARDS[id], p = s.hero.play.find((x) => x.id === id)!;
     this.tip.append(el('b', '', [c.name]), el('p', '', [c.text]));
+    if (c.bonus?.when) this.tip.append(el('p', 'soaks', [active(s, id) ? 'Ahora está activa.' : 'Ahora no se cumple.']));
     if (c.soak) this.tip.append(el('p', 'soaks', [], `${icon('hp')}${p.hp} ${icon('luc')}${p.luc}`));
     if (s.pending) return;
     if (c.use) { const b = button('small', c.daily && !p.uses ? 'Usado esta ronda' : 'Usar', () => { if (c.aim) { this.setAim(id); this.render(this.s!, false); } else { this.open = null; this.on.act({ a: 'use', card: id }); } }); b.disabled = p.uses < 1; this.tip.append(b); }
@@ -183,23 +220,23 @@ export class Hud {
     cards.scrollLeft = x;
   }
   /** Enseña una carta un momento, o hasta que se toque. */
-  showCard(id: CardId, seconds: number, back?: 'propia' | 'noche'): Promise<void> {
+  showCard(id: CardId, seconds: number, back?: 'propia' | 'noche', kick = ''): Promise<void> {
     return new Promise((done) => {
-      this.showPanel('cardshow', [back ? flip(cardFace(id), back) : cardFace(id)]); if (seconds < 1.5) this.veil.classList.remove('show');
+      this.showPanel('cardshow', [kick ? el('small', 'kick', [kick]) : null, back ? flip(cardFace(id), back) : cardFace(id)]); if (seconds < 1.5) this.veil.classList.remove('show');
       const end = () => { clearTimeout(t); this.hidePanel(); done(); }, t = setTimeout(end, seconds * 1000); this.release = end;
     });
   }
   /** Vuelve una carta de la noche y espera un toque, o el tiempo de lectura. */
   night(c: Parameters<typeof nightCard>[0]): Promise<void> {
     return new Promise((done) => {
-      this.showPanel('cardshow', [flip(nightCard(c), 'noche')]);
+      this.showPanel('cardshow', [el('small', 'kick', [`Carta de la noche · se da vuelta una cada noche${c.rule ? ' · hay que superarla' : ''}`]), flip(nightCard(c), 'noche')]);
       this.onTap(done);
     });
   }
   /** Carta de una criatura en juego. Se cierra con un toque. */
   private foe(uid: number) {
     const c = this.s?.creatures.find((x) => x.uid === uid); if (!c || this.s!.pending || this.root.classList.contains('busy')) return;
-    const box = el('div', 'tray show', [foeCard(c.type, c.hp)]); box.addEventListener('click', () => box.remove()); this.root.append(box);
+    const box = el('div', 'tray show', [foeCard(c.type, c.hp, this.s!.hero.id)]); box.addEventListener('click', () => box.remove()); this.root.append(box);
   }
   private setAim(id: CardId | null) { if (this.aiming === id) return; this.aiming = id; this.say(id ? 'Elige dónde sonará' : ''); this.on.aim(id); }
   /** Toque en el mapa mientras se apunta un objeto. */
@@ -213,7 +250,7 @@ export class Hud {
     if (p.kind === 'encounter') {
       const e = encounterById(p.id);
       this.showPanel('story', [
-        el('h3', '', [e.title ?? LOCATIONS[e.loc!].name]), el('p', '', [e.text]),
+        el('small', 'kick', [e.loc ? 'Encuentro · uno cada noche, donde terminas el día' : 'Una decisión que la historia recordará']), el('h3', '', [e.title ?? LOCATIONS[e.loc!].name]), el('p', '', [e.text]),
         el('div', 'choices', e.choices.map((c, i) => {
           const b = button('choice', '', () => this.on.act({ a: 'choose', i })); b.append(el('span', '', [c.label]));
           if (c.test) b.append(el('em', '', [], `${icon(c.test.attr)}${percent(chance(s, skillFor(s, c.test.attr, 'choice'), c.test.diff))}`));
@@ -224,15 +261,24 @@ export class Hud {
     }
     if (!p.stone) {
       // Antes de sacar: probabilidad actual y cartas por comprometer.
-      const n = skillFor(s, p.test.attr, p.source.t) + p.added, title = p.source.t === 'tide' ? tideCardById(p.source.id).title : '';
-      this.showPanel('test', [el('div', 'sum odds', [title ? el('small', 'why', [title]) : ''], `<b>${percent(chance(s, n, p.test.diff))}</b><small>${icon(p.test.attr)}${n} contra ${p.test.diff}</small>`),
-        button('choice gold', '<span>Sacar piedra</span>', () => this.on.act({ a: 'cast' })), button('round', icon('bolsa'), () => this.showBag(), 'Ver qué hay en la bolsa'), el('div', 'stakes', [], this.stakes(s, n))]);
+      const n = skillFor(s, p.test.attr, p.source.t) + p.added;
+      this.showPanel('test', [el('div', 'sum odds', [], `<b>${percent(chance(s, n, p.test.diff))}</b><small>${icon(p.test.attr)}${n} contra ${p.test.diff}</small>`),
+        button('choice gold', '<span>Sacar piedra</span>', () => this.on.act({ a: 'cast' })), button('round', icon('bolsa'), () => this.showBag(), 'Ver qué hay en la bolsa'), el('div', 'stakes', [], `${this.reason(s, n)}${this.stakes(s, n)}`)]);
       return;
     }
     const free = p.freeRerolls > 0;
     const insist = button('choice', `<span>Otra piedra</span><em>${free ? 'gratis' : `−1${icon('luc')}`}</em>`, () => this.on.act({ a: 'insist' }), `Insistir: devuelve la piedra y saca otra ${free ? 'gratis' : 'por 1 de lucidez'}`);
     insist.disabled = !canInsist(s);
     this.showPanel('test', [this.sum(p.skill, p.stone, stoneMod(s, p.stone), p.test.diff, false), insist, button('choice', '<span>Aceptar</span>', () => this.on.act({ a: 'accept' }))]);
+  }
+  /** Qué se está intentando, con qué valor y cuánto hace falta. */
+  private reason(s: GameState, n: number): string {
+    const p = s.pending; if (p?.kind !== 'test') return '';
+    const src = p.source, foe = 'uid' in src ? s.creatures.find((c) => c.uid === src.uid) : undefined;
+    const what = { search: 'Investigas', attack: `Atacas: ${foe ? CREATURES[foe.type].name : ''}`, slip: `Te zafas: ${foe ? CREATURES[foe.type].name : ''}`, settle: foe ? NAMED[foe.type as NamedId]?.settle.label ?? '' : '', lamp: 'Enciendes la luz', toll: 'Tañes la campana', choice: 'Lo que decidiste pide una prueba', tide: src.t === 'tide' ? tideCardById(src.id).title : '' }[src.t];
+    const parts = [...skillParts(s, p.test.attr, src.t), ...(p.added ? [{ label: 'cartas', n: p.added }] : [])];
+    const sum = parts.length > 1 ? ` (${parts.map((x, i) => `${i ? (x.n < 0 ? '−' : '+') : ''}${Math.abs(x.n)} ${x.label}`).join(' ')})` : ` de ${ATTR[p.test.attr]}`;
+    return `<span class="reason"><b>${what}.</b> Tienes ${n}${sum}. Con la piedra, debes llegar a ${p.test.diff}.</span>`;
   }
   /** Qué se gana y qué se arriesga, antes de meter la mano en la bolsa. */
   private stakes(s: GameState, n: number): string {
@@ -244,6 +290,7 @@ export class Hud {
       case 'search': return line(`1 pista${s.ecosAt[s.hero.loc] > 1 ? `, ${more('2')}` : s.secrets[s.hero.loc] ? ' y lo que esconde este lugar' : ''}`, 'nada');
       case 'attack': { const hit = 1 + attackDamage(s); return line(`${hit} de daño, ${more(String(hit + 1))}`, d?.fierce && !foe?.stun ? 'te devuelve el golpe' : 'nada'); }
       case 'slip': return line('la ciegas por esta noche y quedas libre', d?.alert ? 'te golpea' : 'te sigue teniendo');
+      case 'settle': return line(`${SETTLE.need - (foe?.calm ?? 0) > 1 ? `1 de ${SETTLE.need} aciertos, ${more('los 2')}` : 'queda resuelto sin pelear'}`, foe?.stun ? 'nada' : 'te golpea');
       case 'lamp': return line(`1 avance, ${more('2')}`, 'nada');
       case 'toll': return line(`1 toque, ${more('2')}`, 'solo haces ruido');
       case 'tide': { const c = tideCardById(src.id); return line('no pasa nada', c.effects.some((f) => f.k === 'burden') ? 'la carga se queda contigo' : tell(c.effects).join(' y ')); }
@@ -270,9 +317,9 @@ export class Hud {
   private showPanel(cls: string, kids: (HTMLElement | null)[]) { this.panel.className = `panel show ${cls}`; this.panel.replaceChildren(...kids.filter((k) => k !== null)); this.veil.classList.toggle('show', cls !== 'test'); this.root.classList.toggle('testing', cls === 'test'); this.root.classList.toggle('reading', /^(note|story)/.test(cls)); }
   hidePanel() { this.panel.className = 'panel'; this.root.classList.remove('testing', 'reading'); this.veil.classList.remove('show'); this.release = null; }
   /** Muestra un texto y espera un toque, o el tiempo de lectura. */
-  read(title: string, text: string, cls = '', rule = ''): Promise<void> {
+  read(title: string, text: string, cls = '', rule = '', kick = ''): Promise<void> {
     return new Promise((done) => {
-      this.showPanel(`note ${cls}`, [title ? el('h3', '', [title]) : null, el('p', '', [text]), rule ? el('p', 'rule', [rule]) : null, el('div', 'go', ['Toca para seguir'])]);
+      this.showPanel(`note ${cls}`, [kick ? el('small', 'kick', [kick]) : null, title ? el('h3', '', [title]) : null, el('p', '', [text]), rule ? el('p', 'rule', [rule]) : null, el('div', 'go', ['Toca para seguir'])]);
       this.onTap(done);
     });
   }
@@ -281,12 +328,12 @@ export class Hud {
   /** Una pista: dónde estaba, quién habla, y qué queda anotado. */
   voice(find: string, v: { who: string; text: string; fact: string }): Promise<void> {
     return new Promise((done) => {
-      this.showPanel('note voice', [el('small', '', [find]), el('h3', '', [v.who]), el('p', '', [v.text]), el('div', 'fact', [], `${icon('cuaderno')}<span>${v.fact}</span>`), el('div', 'go', ['Toca para seguir'])]);
+      this.showPanel('note voice', [el('small', '', [`Pista · ${find}`]), el('h3', '', [v.who]), el('p', '', [v.text]), el('div', 'fact', [], `${icon('cuaderno')}<span>${v.fact}</span>`), el('div', 'go', ['Toca para seguir'])]);
       this.onTap(done);
     });
   }
   /** Ficha de una criatura que aparece por primera vez. */
-  meet(type: keyof typeof CREATURES): Promise<void> { return new Promise((done) => { this.showPanel('cardshow', [foeCard(type)]); this.onTap(done); }); }
+  meet(type: keyof typeof CREATURES, s: GameState): Promise<void> { return new Promise((done) => { this.showPanel('cardshow', [el('small', 'kick', [CREATURES[type].named ? 'Enemigo con nombre · es único y tiene su historia' : 'Criatura nueva']), foeCard(type, undefined, s.hero.id)]); this.onTap(done); }); }
   /** Escena a pantalla completa, página a página. Se puede saltar entera. */
   async scene(pages: readonly Page[], onPage: (p: Page) => void) {
     this.root.classList.add('telling'); this.tale.classList.add('show'); let skip = false;
@@ -315,15 +362,20 @@ export class Hud {
   /** Cuaderno: qué hacer ahora y qué se sabe. */
   private notebook() {
     const s = this.s; if (!s || s.over || this.root.querySelector('.book')) return;
-    const n = s.tideMax - s.tide, known = facts(s);
+    const n = s.tideMax - s.tide, known = facts(s), body = el('div', 'known'), bar = el('div', 'modes'), side = el('section', 'pages', [bar, body]);
+    const pages: Record<string, () => HTMLElement[]> = {
+      'Qué pasó': () => (this.log.length ? this.log.map((x, i) => el('div', 'fact', [x.round !== this.log[i - 1]?.round ? el('small', '', [`Día ${x.round}`]) : null, el('p', 'plain', [x.text])])) : [el('p', 'why', ['Todavía nada. Aquí queda anotado todo lo que ocurre, y por qué.'])]),
+      'Qué sabes': () => (known.length ? known.map((f) => el('div', 'fact', [f.who ? el('small', '', [f.who]) : null, el('p', '', [f.text])])) : [el('p', 'why', ['Todavía nada. Lo que descubras quedará escrito aquí.'])]),
+      'Una ronda': () => ROUND.map((r) => el('div', 'fact', [el('small', '', [r.name]), el('p', 'plain', [r.text])])),
+    };
+    const turn = (name: string) => { body.replaceChildren(...pages[name]!()); bar.replaceChildren(...Object.keys(pages).map((k) => button(k === name ? 'on' : '', k, () => turn(k)))); body.scrollTop = name === 'Una ronda' ? 0 : body.scrollHeight; };
     const box = el('div', 'tray show book', [
       el('section', '', [el('small', '', [`Acto ${s.act} de 3`]), el('h3', '', [SCENARIO.acts[s.act].title]), this.steps(s),
         el('p', 'nights', [`El Oyente está por soltar el aire. ${n === 1 ? 'Queda 1 noche' : `Quedan ${n} noches`} antes de que el mar caiga sobre el pueblo.`])]),
-      el('section', 'known', [el('h3', '', ['Lo que sabes']), ...(known.length ? known.map((f) => el('div', 'fact', [f.who ? el('small', '', [f.who]) : null, el('p', '', [f.text])])) : [el('p', 'why', ['Todavía nada. Lo que descubras quedará escrito aquí.'])])]),
+      side,
       button('round', '✕', () => box.remove(), 'Cerrar cuaderno'),
     ]);
-    box.addEventListener('click', (e) => { if (e.target === box) box.remove(); }); this.root.append(box);
-    const k = box.querySelector('.known')!; k.scrollTop = k.scrollHeight;
+    box.addEventListener('click', (e) => { if (e.target === box) box.remove(); }); this.root.append(box); turn(this.log.length ? 'Qué pasó' : 'Qué sabes');
   }
   say(text: string) { this.hint.textContent = text; this.hint.classList.toggle('show', !!text); }
 
@@ -337,7 +389,7 @@ export class Hud {
       const p = plan.get(c.uid)!, will = p.will === 'golpea' ? `Esta noche ${d.hitHp ? `−${d.hitHp}${icon('hp')}` : ''}${d.hitLuc ? `−${d.hitLuc}${icon('luc')}` : ''}` : p.will === 'va' ? `→ ${p.path.at(-1) === s.hero.loc ? 'viene hacia ti' : LOCATIONS[p.path.at(-1)!].name}` : '';
       const key = `${c.hp}|${c.stun}|${c.loc === s.hero.loc}|${will}`; if (e.dataset.k === key) continue; e.dataset.k = key;
       e.className = `chip ${c.loc === s.hero.loc ? 'near' : ''}`;
-      e.innerHTML = `<b>${d.name}${c.stun ? ' · cegado' : ''}</b><span>${'<i class="on"></i>'.repeat(c.hp)}${'<i></i>'.repeat(d.hp - c.hp)}</span>${will ? `<em class="${p.will}">${will}</em>` : ''}`;
+      e.innerHTML = `<b>${d.name}${c.stun ? ' · no ve' : ''}</b><span>${'<i class="on"></i>'.repeat(c.hp)}${'<i></i>'.repeat(d.hp - c.hp)}</span>${will ? `<em class="${p.will}">${will}</em>` : ''}`;
     }
   }
   dropChip(uid: number) { this.chips.get(uid)?.remove(); this.chips.delete(uid); }
@@ -357,7 +409,7 @@ export class Hud {
       t.classList.toggle('edge', edge);
       t.style.transform = `translate3d(${Math.round(x)}px,${Math.round(y)}px,0) translate(-50%,0)`;
     }
-    for (const [uid, e] of this.chips) { const a = stage.creatures.get(uid); if (!a) { e.style.opacity = '0'; continue; } const p = stage.headOnScreen(a); e.style.opacity = p.ok && p.y > 40 ? '' : '0'; e.style.transform = `translate3d(${Math.round(p.x)}px,${Math.round(p.y)}px,0) translate(-50%,-100%)`; }
+    for (const [uid, e] of this.chips) { const a = stage.creatures.get(uid); if (!a) { e.style.opacity = '0'; continue; } const p = stage.headOnScreen(a); e.style.opacity = p.ok && p.y > 40 ? '' : '0'; e.style.transform = `translate3d(${Math.round(p.x)}px,${Math.round(Math.max(p.y, Math.abs(p.x - W / 2) < 240 ? 158 : 126))}px,0) translate(-50%,-100%)`; }
   }
-  show(on: boolean) { this.root.classList.toggle('show', on); if (!on) { this.hidePanel(); this.say(''); for (const e of this.chips.values()) e.remove(); this.chips.clear(); this.s = null; this.open = null; this.aiming = null; this.closeTray(); } }
+  show(on: boolean) { this.root.classList.toggle('show', on); if (!on) { this.log.length = 0; this.step = 'dia'; this.hidePanel(); this.say(''); for (const e of this.chips.values()) e.remove(); this.chips.clear(); this.s = null; this.open = null; this.aiming = null; this.closeTray(); } }
 }

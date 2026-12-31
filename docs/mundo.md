@@ -39,6 +39,15 @@ Contiene toda la trama. Cada texto del juego debe poder deducirse de estas regla
 - **Zancuda:** animal del fondo que busca el mar.
 - **Doblador:** campanero al que el Oyente encadenó una campana para llamar a los demás.
 
+## Enemigos con nombre
+
+Cada uno tiene una cuenta pendiente con un investigador, y se puede resolver sin pelear.
+
+- **Ismael Vidal** (Elvira): el astrónomo contestó a su propia voz. Descansa si le leen sus notas en el Observatorio.
+- **Ulloa, el capataz** (Mateo): tapió la galería once con los mineros adentro. Suelta la viga si los oye perdonarlo.
+- **Los de La Constanza** (Inés): once náufragos de 1911. Buscaban el Faro, que esa noche estaba apagado. Descansan cuando lo ven encendido.
+- **La falsa Amalia** (Bautista): no es una persona, es un señuelo del Oyente. Se cansa si nadie le contesta. Bautista no la oye.
+
 ## Lo que sigue
 
 Llega un telegrama de Caleta Sombra: allá también se fue el mar. Pasan a la historia siguiente: si avisaste al pueblo, si Lamarca vive y si conservas el badajo.

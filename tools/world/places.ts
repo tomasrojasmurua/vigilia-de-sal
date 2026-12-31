@@ -157,6 +157,14 @@ export function dressing(k: Kit) {
     const s = 0.12 + 0.4 * Math.abs(noise(i, 9, 9)) ** 1.5;
     k.add(new THREE.DodecahedronGeometry(s, s > 0.3 ? 1 : 0).scale(1.3, 0.75, 1).rotateY(i).translate(x, y(x, z) + s * 0.15, z), { c: 0x5a4c3f, layer: 3, rough: 0.95 }, 0.12);
   }
+  // zapatos en fila: cada vecino que bajó dejó los suyos a la orilla del Salar
+  for (let i = 0; i < 38; i++) {
+    const t = i / 37, x = -1.2 + t * 12.4 + 0.12 * noise(i, 2, 1), z = -3.35 + 0.75 * Math.sin(t * 3.1) * -1 + 0.14 * noise(i, 6, 1) - (i % 2) * 0.26;
+    if (Math.hypot(x - LAYOUT.salar[0], z - LAYOUT.salar[1]) < 1.7) continue;
+    k.shoes([x, y(x, z), z], Math.PI + 0.35 * noise(i, 8, 3));
+  }
+  for (let i = 0; i < 12; i++) { const x = -12.5 + i * 0.75, z = 6.9 + 0.4 * noise(i, 2, 5); k.shoes([x, y(x, z), z], 2.4 + 0.5 * noise(i, 3, 3)); }
+  for (const [x, z, n] of [[-1.0, -3.7, 6], [6.6, -3.1, 7], [8.9, -3.5, 5], [-3.9, 0.1, 7], [2.1, 4.1, 5], [-7.4, 5.3, 5], [13.0, 0.6, 6], [-11.0, -4.6, 5], [-13.6, 4.6, 5]] as const) k.candles([x, y(x, z), z], n);
   // segunda hilera de casas a oscuras: da profundidad de pueblo
   for (const [x, z, r, w, lit] of [[-0.2, -5.2, 0.2, 1.7, 0], [3.9, 0.4, -0.12, 2, 1], [-6.2, -0.4, 0.3, 1.6, 0], [10.9, 5.4, -0.3, 1.8, 0], [11.6, -3.6, 0.35, 1.5, 0]] as const)
     k.at([x, y(x, z) - 0.05, z], r, () => { k.house(w, 1.15, 1.3, w > 1.75 ? F.teal : F.wood, 0.55, F.rust); k.window([0.3, 0.7, 0.67], 0, 0.34, 0.42, !!lit); k.door([-0.4, 0, 0.67], 0); });

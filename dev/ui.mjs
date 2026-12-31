@@ -7,7 +7,7 @@ const p = await b.newPage({ viewport: which === 'lleno' ? { width: 740, height: 
 p.on('console', (m) => m.type() === 'error' && console.log('CONSOLA', m.text().slice(0, 600))); p.on('pageerror', (e) => console.log('ERROR', e.stack?.slice(0, 500)));
 await p.goto('http://localhost:5199/'); await p.getByText('Comenzar').waitFor({ timeout: 40000 });
 await p.evaluate(async (which) => {
-  const g = window.game, E = await import('/src/core/engine.ts'); g.prefs.hints = ['mover', 'investigar', 'insistir', 'ruido', 'llega', 'noche', 'bolsa', 'sigue', 'provoca', 'fin', 'acto1', 'mano', 'reforzar', 'debilidad', 'acto2', 'acto3'];
+  const g = window.game, E = await import('/src/core/engine.ts'); g.prefs.hints = ['mover', 'investigar', 'insistir', 'ruido', 'llega', 'noche', 'bolsa', 'sigue', 'provoca', 'fin', 'acto1', 'mano', 'reforzar', 'debilidad', 'acto2', 'acto3', 'ronda'];
   Object.defineProperty(g.stage.tw, 'rate', { get: () => 12, set: () => {} }); g.stage.adapt = () => {};
   const s = E.newGame('bautista', 'vigilia', 5);
   Object.assign(s, { act: 3, tide: 11, tolls: 3, lamps: { faro: 2, capilla: 2, socavon: 2 }, actions: 2, creatures: [{ uid: 1, type: 'doblador', loc: 'salar', hp: 3, stun: 0 }, { uid: 2, type: 'velo', loc: 'salar', hp: 1, stun: 0 }], stage: 2, omen: 'grito' });
@@ -31,6 +31,10 @@ await p.evaluate(async (which) => {
   if (/^escena\d/.test(which)) { const S = await import('/src/content/story.ts'), all = [...S.intro('ines'), ...S.SCENES[2], ...S.SCENES[3]]; void g.director.tellScene([all[+which.slice(6)], all[0]]); g.stage.rig.snap(); }
   if (which === 'investiga') { Object.assign(s, { act: 1, omen: null, tide: 4, stage: 0, lamps: {}, actions: 2, heard: 2, noise: { muelle: 2 }, creatures: [{ uid: 1, type: 'salobre', loc: 'pulperia', hp: 2, stun: 0 }, { uid: 2, type: 'velo', loc: 'muelle', hp: 1, stun: 0 }], pending: { kind: 'test', stone: null, insisted: false, skill: 0, added: 0, committed: [], test: { attr: 'ingenio', diff: 2 }, source: { t: 'search' }, freeRerolls: 0 } }); s.hero.loc = 'muelle'; s.ecosAt.muelle = 3; await g.begin(s, false); g.stage.rig.snap(); }
   if (which === 'plan') { Object.assign(s, { act: 2, omen: null, tide: 9, stage: 1, lamps: { capilla: 2 }, noise: { salar: 2 } }); s.hero.coins = 9; await g.begin(s, false); g.stage.rig.snap(); s.creatures[1].loc = 'estacion'; await g.act({ a: 'coin' }); }
+  if (which === 'ronda') void g.hud.round();
+  if (which === 'nombre' || which === 'trato' || which === 'paz') { Object.assign(s, { act: 2, omen: null, tide: 8, stage: 1, lamps: {}, actions: 3, creatures: [{ uid: 1, type: 'vidal', loc: 'muelle', hp: 3, stun: 0, calm: 1 }] }); s.hero.loc = 'muelle'; s.hero.id = 'elvira'; s.hero.coins = 5; s.hero.ecos = 3; await g.begin(s, false); g.stage.rig.snap(); if (which === 'nombre') void g.hud.meet('vidal', s); if (which === 'paz') document.querySelector('.act.peace').click(); }
+  if (which === 'encuentro') { Object.assign(s, { act: 1, omen: null, tide: 5, stage: 0, lamps: {}, creatures: [], pending: { kind: 'encounter', id: 'muelle1' } }); s.hero.loc = 'muelle'; await g.begin(s, false); g.stage.rig.snap(); }
+  if (which === 'pasos') { ['Fallaste, y El Velo te devuelve el golpe', 'El Salobre oyó ruido y va a Muelle'].forEach((t) => g.hud.tell(t, 4)); g.hud.phase('criaturas', s); g.busy = true; g.hud.render(s, true); }
   if (which === 'menu') { s.creatures = []; }
   if (which === 'menu') document.querySelector('[aria-label="Menú"]').click();
   if (which === 'ayuda') g.screens.help(() => {});

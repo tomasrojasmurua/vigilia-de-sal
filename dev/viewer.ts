@@ -17,7 +17,7 @@ const cam = new THREE.PerspectiveCamera(24, innerWidth / innerHeight, 0.1, 200);
 const d = Math.max(h * 2.7, (gap * names.length) / (2 * Math.tan(0.21) * cam.aspect));
 cam.position.set(0, h * 0.75, d); cam.lookAt(0, h * 0.5, 0);
 s.add(new THREE.HemisphereLight(0x9cc4c8, 0x3a2a20, 1.1));
-const key = new THREE.DirectionalLight(0xffd9a8, 3.2); key.position.set(-2, 2.5, 3); s.add(key);
+const key = new THREE.DirectionalLight(0xffd9a8, 2.6); key.position.set(-2, 2.5, 3); s.add(key);
 const back = new THREE.DirectionalLight(0x8fd0d8, 3); back.position.set(2, 2, -3); s.add(back);
 const mat = uber({ surface: 'figure', relief: makeReliefs(r, 512).figure, rim: 0.4 });
 await Promise.all(names.map(async (n, i) => {

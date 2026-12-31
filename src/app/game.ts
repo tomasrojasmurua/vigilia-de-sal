@@ -46,7 +46,7 @@ export class Game {
       act: (a) => { this.audio.tap(); void this.act(a); }, menu: () => this.openMenu(), deny: () => this.audio.deny(),
       aim: (i) => this.setAim(i), undo: () => this.undo(),
     });
-    this.director = new Director(this.stage, this.audio, this.hud, (id, t) => this.hint(id, t), (id) => this.once(id));
+    this.director = new Director(this.stage, this.audio, this.hud, (id) => this.once(id));
     this.stage.onFrame = () => this.hud.track(this.stage, !this.busy && !this.state?.pending && !this.state?.over);
     this.bindTouch(canvas);
   }
@@ -119,7 +119,7 @@ export class Game {
   async act(a: Action): Promise<void> {
     const s = this.state;
     if (!s || this.busy || !isLegal(s, a)) { if (!this.busy) this.audio.deny(); return; }
-    this.busy = true; this.hud.say('');
+    this.busy = true; clearTimeout(this.hintTimer); this.hud.say('');
     const { state, events } = dispatch(s, a);
     // Se guarda antes de animar: cerrar la app a mitad de una escena no pierde nada.
     if (canUndo(s, state)) this.past.push(s); else this.past = [];
@@ -128,10 +128,12 @@ export class Game {
     if (state.over) { const d = storage.diary(), id = state.hero.id; d[id] = settle(pageOf(d, id), state); storage.saveDiary(d); }
     if (a.a === 'special') this.specialSound(s);
     if (a.a !== 'insist' && a.a !== 'commit' && a.a !== 'cast') this.hud.hidePanel();
-    this.hud.render({ ...state, pending: null, tolls: state.tolls, hero: { ...state.hero, hp: s.hero.hp, luc: s.hero.luc, ecos: s.hero.ecos, coins: s.hero.coins, hand: a.a === 'redraw' ? [] : state.hero.hand.slice(0, Math.max(0, state.hero.hand.length - events.filter((e) => e.e === 'card').length)) }, tide: s.tide, creatures: s.creatures.filter((c) => state.creatures.some((n) => n.uid === c.uid) || events.some((e) => e.e === 'hurt' && e.uid === c.uid)) }, true);
+    this.hud.render({ ...state, pending: null, tolls: state.tolls, hero: { ...state.hero, hp: s.hero.hp, luc: s.hero.luc, ecos: s.hero.ecos, coins: s.hero.coins, hand: a.a === 'redraw' ? [] : state.hero.hand.slice(0, Math.max(0, state.hero.hand.length - events.filter((e) => e.e === 'card').length)) }, tide: s.tide, creatures: s.creatures.filter((c) => state.creatures.some((n) => n.uid === c.uid) || events.some((e) => (e.e === 'hurt' || e.e === 'rest') && e.uid === c.uid)) }, true);
     this.clearMarks();
-    try { await this.director.play(events, state); } catch (e) { console.error(e); }
+    try { await this.director.play(events, state, s); } catch (e) { console.error(e); }
     this.stage.tw.rate = 1; this.director.sync(state); this.busy = false;
+    // La última frase queda un momento más, ya con el turno en la mano.
+    clearTimeout(this.hintTimer); this.hintUntil = performance.now() + 1800; this.hintTimer = window.setTimeout(() => this.hud.say(''), 2600);
     if (state.over) {
       const end = epilogue(state), looks: Page['look'][] = state.over === 'victoria' ? ['bahia', 'pulperia', 'salar', 'investigador', 'estacion'] : state.over === 'marea' ? ['bahia'] : ['investigador'];
       await this.director.tellScene(end.lines.map((text, i) => ({ text, ...(i ? {} : { title: end.title }), ...(looks[i] ? { look: looks[i] } : {}) })));

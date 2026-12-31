@@ -8,20 +8,31 @@ export type LocId =
   | 'faro' | 'lecho' | 'muelle' | 'pulperia' | 'capilla'
   | 'estacion' | 'observatorio' | 'socavon' | 'salar';
 export type HeroId = 'ines' | 'mateo' | 'elvira' | 'bautista';
-export type CreatureId = 'salobre' | 'zancuda' | 'velo' | 'doblador';
+/** Únicos: tienen historia propia y se pueden resolver sin matarlos. */
+export type NamedId = 'vidal' | 'ulloa' | 'constanza' | 'amalia';
+export type CreatureId = 'salobre' | 'zancuda' | 'velo' | 'doblador' | NamedId;
 /** Versiones mejoradas: se consiguen con experiencia, entre partidas. */
-export type ImprovedId = 'farol2' | 'barreta2' | 'revolver2' | 'diapason2' | 'perro2' | 'vendas2' | 'tonico2' | 'dinamita2' | 'jornal2' | 'botas2';
+export type ImprovedId = 'farol2' | 'barreta2' | 'revolver2' | 'diapason2' | 'perro2' | 'vendas2' | 'tonico2' | 'dinamita2' | 'jornal2' | 'botas2' | 'destellos2' | 'barreno2' | 'frecuencia2' | 'cordel2';
 export type CardId =
   | 'farol' | 'barreta' | 'revolver' | 'caja' | 'diapason' | 'botas' | 'cera' | 'amuleto' | 'perro' | 'telegrafista' | 'pulpera'
   | 'lente' | 'poncho' | 'trompeta' | 'martillo'
   | 'dinamita' | 'tirosal' | 'tonico' | 'vendas' | 'reloj' | 'carta' | 'contener' | 'caracola' | 'jornal' | 'impulso' | 'arena'
   | 'destellos' | 'barreno' | 'camara' | 'nooigo'
+  | 'aceite' | 'guardia' | 'contraluz' | 'relevo'
+  | 'mecha' | 'derrumbe' | 'cuadrilla' | 'faena'
+  | 'fonografo' | 'frecuencia' | 'apuntes' | 'resonancia'
+  | 'cordel' | 'bronce' | 'aprendiz' | 'compas'
   | 'pulso' | 'oido' | 'fe' | 'instinto'
   | ImprovedId
   | 'frio' | 'voz'
   | 'apagada' | 'deuda' | 'tono' | 'repique' | 'insomnio' | 'temblor' | 'sed';
 export type Slot = 'mano' | 'cuerpo' | 'amuleto' | 'compañía';
 export type Difficulty = 'calma' | 'vigilia' | 'naufragio';
+
+/** Situaciones que las cartas reconocen. */
+export type When = 'ciega' | 'silencio' | 'ruido' | 'mano';
+/** Momentos que despiertan a un apoyo en juego. */
+export type Trigger = 'ciega' | 'mata' | 'calla' | 'insiste' | 'campana';
 
 /** Efectos declarativos: el contenido describe, el motor ejecuta. */
 export type Effect =
@@ -36,6 +47,13 @@ export type Effect =
   | { k: 'spawn'; creature: CreatureId; at?: LocId }
   | { k: 'move'; to: LocId }
   | { k: 'hurtHere' | 'hurtOne' | 'stunHere'; n: number }
+  /** Aparta las peores piedras de la bolsa hasta el amanecer. */
+  | { k: 'seal'; n: number }
+  /** Consume el ruido de tu lugar y lo convierte en otra cosa, uno por uno. */
+  | { k: 'drain'; to: 'hurt' | 'draw'; max: number }
+  | { k: 'if'; when: When; then: Effect[]; else?: Effect[] }
+  /** El siguiente enemigo con nombre llegará al amanecer. */
+  | { k: 'named' }
   | { k: 'hush' } | { k: 'sweep' };
 
 export interface TestSpec { attr: Attr; diff: number }
@@ -61,6 +79,8 @@ export interface Encounter { id: string; loc?: LocId; title?: string; hero?: Her
 export interface HeroDef {
   id: HeroId; name: string; role: string; hp: number; luc: number;
   attrs: Record<Attr, number>; power: string;
+  /** Cómo juega su mazo. */
+  style: { name: string; text: string };
   /** Lo que hace al sacar el Ancla. */
   anchor: { text: string; effects: Effect[] }; line: string;
 }
@@ -77,9 +97,16 @@ export interface CreatureDef {
   fierce?: boolean; alert?: boolean;
   /** Experiencia por deshacerla. */
   xp?: number;
+  title?: string; named?: boolean;
+  /** Al golpear se lleva una pista. */
+  steals?: boolean;
+  /** Resta a todas las pruebas mientras está contigo, despierta. */
+  aura?: number;
+  /** Ningún golpe le quita más que esto. */
+  cap?: number;
   hint: string;
 }
-export type TestKind = 'search' | 'attack' | 'slip' | 'lamp' | 'toll' | 'choice' | 'tide';
+export type TestKind = 'search' | 'attack' | 'slip' | 'lamp' | 'toll' | 'choice' | 'tide' | 'settle';
 export interface CardDef {
   id: CardId; name: string; text: string; type: 'apoyo' | 'suceso' | 'pericia' | 'debilidad' | 'adversidad';
   /** Fichas para jugarla; en una debilidad que se queda, fichas para soltarla. */
@@ -91,7 +118,9 @@ export interface CardDef {
   /** Exclusiva de un investigador. */
   hero?: HeroId;
   /** Suma a tu valor en ciertas pruebas mientras está en juego. */
-  bonus?: { on: TestKind[]; n: number };
+  bonus?: { on: TestKind[]; n: number; when?: When };
+  /** Se activa solo, una vez por ronda. */
+  react?: { on: Trigger; do: Effect[] };
   /** Cargas. Las de ataque se gastan solas. */
   uses?: number;
   daily?: boolean;
@@ -122,10 +151,10 @@ export interface TideCard { id: string; title: string; text: string; effects: Ef
   /** Adversidad: hay que superarla o sufrir `effects`. `rule` lo dice en una línea. */
   test?: TestSpec; rule?: string }
 
-export interface Creature { uid: number; type: CreatureId; loc: LocId; hp: number; stun: number }
+export interface Creature { uid: number; type: CreatureId; loc: LocId; hp: number; stun: number; /** Aciertos para resolverlo sin pelear. */ calm?: number }
 
 export type TestSource =
-  | { t: 'search' } | { t: 'attack'; uid: number } | { t: 'slip'; uid: number }
+  | { t: 'search' } | { t: 'attack'; uid: number } | { t: 'slip'; uid: number } | { t: 'settle'; uid: number }
   | { t: 'lamp' } | { t: 'toll' } | { t: 'choice'; enc: string; i: number } | { t: 'tide'; id: string };
 
 export type Pending =
@@ -140,7 +169,11 @@ export interface Hero {
 export type Outcome = 'victoria' | 'cuerpo' | 'mente' | 'marea' | 'huida';
 
 export interface GameState {
-  v: 7;
+  v: 8;
+  /** Enemigos con nombre: quién falta, quién llega al amanecer y cómo terminó cada uno. */
+  names: NamedId[]; due: NamedId[]; ends: Partial<Record<NamedId, 'paz' | 'caido'>>;
+  /** Piedras apartadas hasta el amanecer. */
+  sealed: StoneId[];
   /** Secreto que espera en cada lugar. */
   secrets: Partial<Record<LocId, string>>;
   /** Toques que pide la campana: más cuantas menos luces ardan. */
@@ -181,7 +214,7 @@ export interface GameState {
 export type Action =
   | { a: 'move'; to: LocId }
   | { a: 'search' } | { a: 'special' } | { a: 'objective' } | { a: 'end' }
-  | { a: 'attack' | 'evade'; uid: number }
+  | { a: 'attack' | 'evade' | 'settle'; uid: number }
   | { a: 'play'; i: number } | { a: 'use'; card: CardId; at?: LocId } | { a: 'commit'; i: number }
   /** Abandonar la noche sin caer. */
   | { a: 'flee' }
@@ -210,6 +243,10 @@ export type GameEvent =
   | { e: 'strike'; uid: number }
   | { e: 'hurt'; uid: number; n: number; dead: boolean }
   | { e: 'stun'; uid: number }
+  | { e: 'seal'; stones: StoneId[] }
+  | { e: 'react'; id: CardId }
+  /** Una criatura con nombre llega, se calma un poco, o termina su historia. */
+  | { e: 'arrive'; id: NamedId } | { e: 'calm'; uid: number; n: number } | { e: 'rest'; uid: number } | { e: 'named'; id: NamedId; how: 'paz' | 'caido' }
   | { e: 'encounter'; id: string }
   /** `fx`: lo que dio o costó, para mostrarlo junto al texto. */
   | { e: 'story'; text: string; fx: readonly Effect[] }

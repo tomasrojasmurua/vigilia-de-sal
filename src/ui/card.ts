@@ -1,6 +1,7 @@
-import type { Attr, CardDef, CardId, CreatureId, ImprovedId, InPlay } from '../core/types.ts';
+import type { Attr, CardDef, CardId, CreatureId, HeroId, ImprovedId, InPlay, NamedId } from '../core/types.ts';
 import { CARDS } from '../content/cards.ts';
 import { CREATURES } from '../content/creatures.ts';
+import { NAMED, SETTLE } from '../content/named.ts';
 import { TALES } from '../content/story.ts';
 import { back, illustration } from './art.ts';
 import { button, el } from './dom.ts';
@@ -49,10 +50,11 @@ const rows = (id: CreatureId) => {
   return `<span class="foe-stats"><em>${icon('vigor')}${d.fight}</em><em>${icon('zafarse')}${d.evade}</em><em class="hp">${icon('gota')}${d.hp}</em></span>`;
 };
 /** Carta de criatura: retrato, dificultad para herirla y para zafarse, y lo que hace. */
-export function foeCard(id: CreatureId, hp = CREATURES[id].hp): HTMLElement {
-  const d = CREATURES[id];
+export function foeCard(id: CreatureId, hp = CREATURES[id].hp, hero?: HeroId): HTMLElement {
+  const d = CREATURES[id], n = d.named ? NAMED[id as NamedId] : null, kin = !!n && n.kin === hero;
+  const peace = n ? `<span class="peace"><b>Sin pelear.</b> ${n.settle.how} Prueba de ${n.settle.attr} contra <b>${n.settle.diff - (kin ? SETTLE.kin : 0)}</b>, dos aciertos.${kin ? ' Conoces su historia: te cuesta menos.' : ''}</span>` : '';
   const hit = [d.hitHp ? `−${d.hitHp}${icon('hp')}` : '', d.hitLuc ? `−${d.hitLuc}${icon('luc')}` : ''].join(' ');
-  return el('div', 'card wide foe', [], `<span class="art"><img src="${portraits.get(id) ?? ''}" alt=""></span><span class="body"><b class="name">${d.name}</b><span class="stats"><span><em>${icon('vigor')}${d.fight}</em>Atacar</span><span><em>${icon('zafarse')}${d.evade}</em>Zafarse</span><span><em>${icon('gota')}${hp}/${d.hp}</em>Aguante</span><span><em class="hit">${hit}</em>Golpe</span></span><span class="tale">${TALES[id]}</span><span class="rule">${d.hint}</span><span class="foot"><span>Criatura${d.xp ? ` · ${d.xp} de experiencia` : ''}</span></span></span>`);
+  return el('div', `card wide foe ${n ? 'named' : ''}`, [], `<span class="art"><img src="${portraits.get(id) ?? ''}" alt=""></span><span class="body"><b class="name">${d.name}${d.title ? `<small>${d.title}</small>` : ''}</b><span class="stats"><span><em>${icon('vigor')}${d.fight}</em>Atacar</span><span><em>${icon('zafarse')}${d.evade}</em>Zafarse</span><span><em>${icon('gota')}${hp}/${d.hp}</em>Aguante</span><span><em class="hit">${hit}</em>Golpe</span></span><span class="tale">${TALES[id]}</span><span class="rule">${d.hint}</span>${peace}<span class="foot"><span>${n ? `Vencerlo: ${d.xp} de experiencia. Sin pelear: ${SETTLE.xp}` : `Criatura${d.xp ? ` · ${d.xp} de experiencia` : ''}`}</span></span></span>`);
 }
 /** Carta de la noche: lo que trae la marea. `foe` pone su retrato; si no, un dibujo. */
 export function nightCard(o: { title: string; text: string; rule?: string; gives?: string; foe?: CreatureId; picture: string }): HTMLElement {

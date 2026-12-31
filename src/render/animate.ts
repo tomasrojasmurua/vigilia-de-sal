@@ -56,6 +56,35 @@ export function animate(kind: Species, f: Figure, p: Pose, t: number) {
       b.armR!.rotation.set(S(g) * 0.3 * w - p.strike * 2.0, 0, -0.06); b.armL!.rotation.x -= p.strike * 1.6; b.foreR!.rotation.x = -0.2 - p.strike * 0.4;
       break;
     }
+    case 'vidal': {
+      humanoid(f, p, t * 0.8, 0.6);
+      // Barre el suelo con el telescopio, se detiene, y vuelve a empezar.
+      const sweep = S(t * 0.55) * 0.75, tic = Math.max(0, S(t * 1.7) - 0.93) * 8;
+      b.spine!.rotation.x += 0.16; b.head!.rotation.set(0.1 + 0.08 * S(t * 0.8) - p.strike * 0.5 + tic * 0.06 * S(t * 50), sweep * (1 - w * 0.6), 0.1 * S(t * 0.4));
+      b.armR!.rotation.set(-0.12 + 0.06 * S(t * 1.4) - p.strike * 0.7, sweep * 0.4, 0); b.armL!.rotation.x = -0.1 - p.strike * 1.9 + S(g) * 0.3 * w;
+      break;
+    }
+    case 'ulloa': {
+      humanoid(f, p, t * 0.6, 2.2);
+      const load = 0.05 * S(t * 0.9) + 0.025 * S(t * 7);
+      b.root!.position.y -= 0.02 + 0.02 * S(t * 0.9); b.spine!.rotation.set(0.1 + load + p.strike * 0.75 - p.hit * 0.25, S(g) * 0.08 * w, load * 0.8 + p.strike * 0.25 * S(t * 9));
+      b.head!.rotation.set(0.1 + 0.05 * S(t * 0.7), 0.3 * S(t * 0.33), 0); b.armL!.rotation.set(load * 0.5, 0, 0); b.foreL!.rotation.x = 0; b.armR!.rotation.set(load * 0.5, 0, 0); b.foreR!.rotation.x = 0;
+      break;
+    }
+    case 'constanza': {
+      const heave = 0.5 + 0.5 * S(g * 1.0); b.root!.position.y = f.rest.get(b.root!)!.y + 0.02 * S(t * 1.1) - 0.05 * w * heave; b.root!.rotation.set(0.1 * w * heave + p.strike * 0.2 - p.hit * 0.15, 0.05 * S(t * 0.4), 0.05 * S(t * 0.6) * (1 + w));
+      for (let i = 0; i < 5; i++) b[`t${i}`]!.rotation.set(0.14 * S(t * (0.7 + i * 0.13) + i * 1.9) + p.strike * 0.7 + 0.22 * w * S(g + i * 1.3) - p.hit * 0.4, 0.2 * S(t * 0.45 + i * 2.2), 0.14 * S(t * 0.62 + i * 1.4));
+      b.anchor!.rotation.y = 0.08 * S(t * 0.5) + 0.12 * w * S(g);
+      break;
+    }
+    case 'amalia': {
+      // Se mueve como algo que cuelga: primero tira el tallo, después la sigue el cuerpo.
+      const pull = S(t * 0.8), jerk = Math.max(0, S(t * 0.61) * S(t * 1.9) - 0.6) * 2.2;
+      b.root!.position.y = f.rest.get(b.root!)!.y + 0.03 * S(t * 0.8) + 0.05 * w; b.root!.rotation.set(0.1 * w, 0.1 * S(t * 0.4), 0.04 * pull);
+      b.spine!.rotation.set(0.05 * pull + p.strike * 0.55 - p.hit * 0.4, 0.14 * S(t * 0.5), 0.06 * S(t * 0.8 - 0.6)); b.head!.rotation.set(0.12 + 0.1 * S(t * 0.8 - 1) - p.strike * 0.7, 0.2 * S(t * 0.37), 0.34 * S(t * 0.43) + jerk * 0.3);
+      b.armR!.rotation.set(-0.1 + 0.14 * S(t * 0.7) - p.strike * 0.9, 0.12 * S(t * 0.5), 0); b.foreR!.rotation.set(0, 0, 0.14 * S(t * 1.1)); b.armL!.rotation.set(0.06 * S(t * 0.9) - p.strike * 1.7, 0, 0.05 * S(t * 0.6)); b.stalk!.rotation.set(0.03 * pull, 0.05 * S(t * 0.6), 0.05 * pull);
+      break;
+    }
     case 'oyente': {
       b.core!.rotation.set(0.05 * S(t * 0.5) + p.strike * 0.2, 0.08 * S(t * 0.33), 0.05 * S(t * 0.4)); b.core!.scale.setScalar(1 + 0.018 * S(t * 1.1) + 0.07 * p.strike - 0.05 * p.hit);
       for (let i = 0; i < 9; i++) b[`petal${i}`]!.rotation.set(0.22 * S(t * 0.8 - i * 0.6) - 0.5 * p.strike + 0.6 * p.hit, 0.2 * C(t * 0.7 - i * 0.7), 0.06 * S(t + i));

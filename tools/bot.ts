@@ -1,11 +1,12 @@
 /** Jugador heurístico: mide el equilibrio y recorre partidas completas en las pruebas. */
-import { canPlay, chance, dispatch, engagedWith, legalActions, objectiveReady, skillFor, route } from '../src/core/engine.ts';
+import { NAMED } from '../src/content/named.ts';
+import { canPlay, chance, dispatch, engagedWith, legalActions, objectiveReady, skillFor, route, settleDiff } from '../src/core/engine.ts';
 import { CARDS } from '../src/content/cards.ts';
 import { CREATURES } from '../src/content/creatures.ts';
 import { HEROES } from '../src/content/heroes.ts';
 import { SCENARIO } from '../src/content/scenario.ts';
 import { LOC_IDS } from '../src/content/locations.ts';
-import type { Action, GameState, LocId } from '../src/core/types.ts';
+import type { Action, GameState, LocId, NamedId } from '../src/core/types.ts';
 
 export function bot(s: GameState): Action {
   const legal = legalActions(s);
@@ -13,12 +14,14 @@ export function bot(s: GameState): Action {
   const p = s.pending;
   if (p?.kind === 'test') {
     if (!p.stone) return can('commit') && chance(s, skillFor(s, p.test.attr, p.source.t) + p.added, p.test.diff) < 0.75 ? can('commit')! : { a: 'cast' };
-    return (p.freeRerolls || s.hero.luc > 4) && can('insist') ? { a: 'insist' } : { a: 'accept' };
+    return (p.freeRerolls || s.hero.luc > 4 && chance(s, skillFor(s, p.test.attr, p.source.t) + p.added, p.test.diff) >= 0.3) && can('insist') ? { a: 'insist' } : { a: 'accept' };
   }
   if (p) return can('choose')!;
   const h = s.hero, def = HEROES[h.id];
   const foesHere = engagedWith(s);
   const weak = legal.find((x) => x.a === 'shed'); if (weak && !foesHere.length) return weak;
+  const near = s.creatures.filter((x) => x.loc === h.loc), blind = near.some((c) => c.stun);
+  if (h.play.some((p) => p.id === 'aceite' && p.uses > 0) && foesHere.length) return { a: 'use', card: 'aceite' };
   for (const p of h.play) if (['telegrafista', 'pulpera'].includes(p.id) && p.uses > 0) return { a: 'use', card: p.id };
   // Juega lo que sirve ahora: curarse, golpear o equiparse cuando no hay peligro.
   for (let i = 0; i < h.hand.length; i++) {
@@ -29,11 +32,18 @@ export function bot(s: GameState): Action {
     if (id === 'nooigo' && h.luc <= def.luc - 2) return play;
     if (id === 'jornal' || (id === 'reloj' && s.actions > 0) || (id === 'carta' && s.tide >= 4)) return play;
     if (id === 'caracola' && s.act === 1 && h.ecos < SCENARIO.decipher.ecos) return play;
+    if (id === 'contraluz') { if (blind && s.actions) return play; continue; }
+    if (id === 'derrumbe') { if ((s.noise[h.loc] ?? 0) >= 2) return play; continue; }
+    if (id === 'resonancia') { if ((s.noise[h.loc] ?? 0) >= 1 && !foesHere.length) return play; continue; }
+    if (id === 'frecuencia') { if (s.actions > 1 && (objectiveReady(s) || foesHere.length)) return play; continue; }
+    if (id === 'bronce' && s.actions > 0) return play;
     if (c.foe && s.creatures.some((x) => x.loc === h.loc) && id !== 'arena') return play;
     if (c.type === 'apoyo' && !foesHere.length && !h.play.some((p) => p.id === id || CARDS[p.id].slot === c.slot && c.slot !== 'mano') && h.play.filter((p) => CARDS[p.id].slot === 'mano').length < 2) return play;
   }
   if (s.actions < 1) return { a: 'end' };
   const bound = engagedWith(s);
+  const soul = legal.find((x) => x.a === 'settle');
+  if (soul?.a === 'settle') { const c = s.creatures.find((x) => x.uid === soul.uid)!, n = NAMED[c.type as NamedId].settle; if (chance(s, skillFor(s, n.attr, 'settle'), settleDiff(s, c.type as NamedId)) >= 0.45) return soul; }
   if (bound.length && !(objectiveReady(s) && s.act === 3 && s.tolls >= s.need - 1)) {
     // Golpea si es probable; si no, se zafa y sigue su camino.
     const c = bound.sort((a, b) => a.hp - b.hp)[0]!, d = CREATURES[c.type];

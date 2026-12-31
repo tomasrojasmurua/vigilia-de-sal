@@ -24,6 +24,11 @@ await p.evaluate(async (which) => {
   await g.begin(s, false); g.stage.rig.snap();
   if (which === 'marea' || which === 'adversidad') { const E2 = await import('/src/core/engine.ts'), A = await import('/src/ui/art.ts'), c = E2.tideCardById(which === 'marea' ? 'zancos' : 'coro'); void g.hud.night({ title: c.title, text: c.text, rule: c.rule, foe: c.effects[0].creature, picture: A.nightPicture(c) }); }
   if (which === 'criatura') document.querySelector('.chip.near').click();
+  if (which === 'pistas') { Object.assign(s, { act: 1, omen: null, tide: 3, stage: 0, lamps: {}, creatures: [], actions: 3, heard: 2 }); s.hero.loc = 'muelle'; s.hero.ecos = 2; await g.begin(s, false); g.stage.rig.snap(); }
+  if (which === 'cuaderno') { s.heard = 6; s.flags = ['aviso', 'solo']; document.querySelector('.goal').click(); }
+  if (which === 'voz') { const S = await import('/src/content/story.ts'); void g.hud.voice(S.FINDS.muelle, S.VOICES[2]); }
+  if (which === 'brief') void g.hud.brief({ ...s, act: 1, hero: { ...s.hero, ecos: 1 } });
+  if (/^escena\d/.test(which)) { const S = await import('/src/content/story.ts'), all = [...S.intro('ines'), ...S.SCENES[2], ...S.SCENES[3]]; void g.director.tellScene([all[+which.slice(6)], all[0]]); g.stage.rig.snap(); }
   if (which === 'menu') { s.creatures = []; }
   if (which === 'menu') document.querySelector('[aria-label="Menú"]').click();
   if (which === 'ayuda') g.screens.help(() => {});
@@ -31,7 +36,7 @@ await p.evaluate(async (which) => {
   if (which === 'apuntar') { document.querySelector('[aria-label="Caja de música"]').click(); document.querySelector('.tip .small').click(); g.stage.rig.snap(); }
   if (which === 'mano') document.querySelectorAll('.mini')[1].click();
   if (which === 'debilidad') void g.hud.showCard('insomnio', 30);
-  if (which === 'fin') { g.hud.show(false); g.screens.end('victoria', s, () => {}, () => {}); }
+  if (which === 'fin') { g.hud.show(false); g.screens.end('victoria', s, 'El mar vuelve', () => {}, () => {}); }
   if (['mazo', 'mejora', 'cambio', 'elige'].includes(which)) { localStorage.setItem('vigilia.diario', JSON.stringify({ ines: { xp: 3, scarHp: 1 } })); await g.choose(); }
 }, which);
 if (['mazo', 'mejora', 'cambio'].includes(which)) { await p.waitForTimeout(600); await p.getByText('Mazo', { exact: true }).click(); }

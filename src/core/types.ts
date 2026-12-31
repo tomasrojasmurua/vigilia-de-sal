@@ -53,7 +53,7 @@ export interface Choice {
   flag?: Flag;
 }
 /** Decisiones que cambian el final y pasan a la siguiente noche. */
-export type Flag = 'aviso' | 'secreto' | 'luz' | 'oscuras' | 'rota' | 'badajo';
+export type Flag = 'aviso' | 'secreto' | 'lamarca' | 'solo' | 'rota' | 'badajo';
 export type OmenId = 'grito' | 'hundir' | 'llamar' | 'escuchar';
 /** Encuentro de un lugar o, con `title`, un momento de la historia. `hero` lo reserva para un investigador. */
 export interface Encounter { id: string; loc?: LocId; title?: string; hero?: HeroId; text: string; choices: Choice[] }
@@ -140,7 +140,9 @@ export interface Hero {
 export type Outcome = 'victoria' | 'cuerpo' | 'mente' | 'marea' | 'huida';
 
 export interface GameState {
-  v: 5;
+  v: 6;
+  /** Cuántas voces ha oído. Las pistas gastadas no se olvidan. */
+  heard: number;
   flags: Flag[];
   /** Lo que el Oyente hará esta noche; se anuncia con una ronda de anticipación. */
   omen: OmenId | null;
@@ -203,7 +205,9 @@ export type GameEvent =
   | { e: 'hurt'; uid: number; n: number; dead: boolean }
   | { e: 'stun'; uid: number }
   | { e: 'encounter'; id: string }
-  | { e: 'story'; text: string }
+  /** `fx`: lo que dio o costó, para mostrarlo junto al texto. */
+  | { e: 'story'; text: string; fx: readonly Effect[] }
+  | { e: 'clue'; i: number }
   | { e: 'night' } | { e: 'dawn'; round: number }
   | { e: 'tide'; n: number; tide: number }
   | { e: 'tideCard'; id: string }

@@ -1,6 +1,7 @@
 import type { Attr, CardDef, CardId, CreatureId, ImprovedId, InPlay } from '../core/types.ts';
 import { CARDS } from '../content/cards.ts';
 import { CREATURES } from '../content/creatures.ts';
+import { TALES } from '../content/story.ts';
 import { back, illustration } from './art.ts';
 import { button, el } from './dom.ts';
 import { icon } from './icons.ts';
@@ -51,11 +52,11 @@ const rows = (id: CreatureId) => {
 export function foeCard(id: CreatureId, hp = CREATURES[id].hp): HTMLElement {
   const d = CREATURES[id];
   const hit = [d.hitHp ? `−${d.hitHp}${icon('hp')}` : '', d.hitLuc ? `−${d.hitLuc}${icon('luc')}` : ''].join(' ');
-  return el('div', 'card wide foe', [], `<span class="art"><img src="${portraits.get(id) ?? ''}" alt=""></span><span class="body"><b class="name">${d.name}</b><span class="stats"><span><em>${icon('vigor')}${d.fight}</em>Atacar</span><span><em>${icon('zafarse')}${d.evade}</em>Zafarse</span><span><em>${icon('gota')}${hp}/${d.hp}</em>Aguante</span><span><em class="hit">${hit}</em>Golpe</span></span><span class="rule">${d.hint}</span><span class="foot"><span>Criatura${d.xp ? ` · ${d.xp} de experiencia` : ''}</span></span></span>`);
+  return el('div', 'card wide foe', [], `<span class="art"><img src="${portraits.get(id) ?? ''}" alt=""></span><span class="body"><b class="name">${d.name}</b><span class="stats"><span><em>${icon('vigor')}${d.fight}</em>Atacar</span><span><em>${icon('zafarse')}${d.evade}</em>Zafarse</span><span><em>${icon('gota')}${hp}/${d.hp}</em>Aguante</span><span><em class="hit">${hit}</em>Golpe</span></span><span class="tale">${TALES[id]}</span><span class="rule">${d.hint}</span><span class="foot"><span>Criatura${d.xp ? ` · ${d.xp} de experiencia` : ''}</span></span></span>`);
 }
 /** Carta de la noche: lo que trae la marea. `foe` pone su retrato; si no, un dibujo. */
-export function nightCard(o: { title: string; text: string; rule?: string; foe?: CreatureId; picture: string }): HTMLElement {
-  return el('div', `card wide night ${o.rule ? 'trial' : ''}`, [], `<span class="art">${o.foe ? `<img src="${portraits.get(o.foe) ?? ''}" alt="">` : o.picture}</span><span class="body"><b class="name">${o.title}</b><span class="tale">${o.text}</span>${o.rule ? `<span class="rule">${rich(o.rule)}</span>` : o.foe ? rows(o.foe) : ''}<span class="foot"><span>${o.foe ? `Aparece: ${CREATURES[o.foe].name}` : o.rule ? 'Adversidad' : 'Noche'}</span></span></span>`);
+export function nightCard(o: { title: string; text: string; rule?: string; gives?: string; foe?: CreatureId; picture: string }): HTMLElement {
+  return el('div', `card wide night ${o.rule ? 'trial' : ''}`, [], `<span class="art">${o.foe ? `<img src="${portraits.get(o.foe) ?? ''}" alt="">` : o.picture}</span><span class="body"><b class="name">${o.title}</b><span class="tale">${o.text}</span>${o.rule ? `<span class="rule">${rich(o.rule)}</span>` : o.foe ? rows(o.foe) : o.gives ? `<span class="rule">${o.gives}</span>` : ''}<span class="foot"><span>${o.foe ? `Aparece: ${CREATURES[o.foe].name}` : o.rule ? 'Adversidad' : 'Noche'}</span></span></span>`);
 }
 /** Da la vuelta a una carta: primero el reverso, luego la cara. */
 export const flip = (front: HTMLElement, kind: 'propia' | 'noche') => el('div', `flip ${front.classList.contains('wide') ? 'wide' : ''}`, [el('div', 'back', [], back(kind)), front]);

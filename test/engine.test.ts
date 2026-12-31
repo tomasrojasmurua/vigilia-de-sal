@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { chance, dispatch, isLegal, legalActions, newGame, route, RuleError, stoneMod } from '../src/core/engine.ts';
+import { chance, destination, dispatch, isLegal, legalActions, newGame, route, RuleError, stoneMod } from '../src/core/engine.ts';
 import { nextRandom } from '../src/core/rng.ts';
 import { ENCOUNTERS } from '../src/content/encounters.ts';
 import { HEROES, HERO_IDS } from '../src/content/heroes.ts';
 import { CARDS, DECKS } from '../src/content/cards.ts';
 import { DECK_SIZE, freshPage, pageOf, settle, swap, swapsFor, upgrade } from '../src/core/diary.ts';
-import { epilogue, SCENARIO } from '../src/content/scenario.ts';
+import { SCENARIO } from '../src/content/scenario.ts';
+import { epilogue, facts, intro, VOICES } from '../src/content/story.ts';
 import { LOCATIONS, LOC_IDS } from '../src/content/locations.ts';
 import type { GameState } from '../src/core/types.ts';
 import { play } from '../tools/bot.ts';
@@ -240,6 +241,23 @@ describe('bolsa', () => {
   });
 });
 
+describe('historia', () => {
+  it('cada pista nueva cuenta la voz siguiente, y gastarla no la olvida', () => {
+    const s = fresh({ creatures: [], bag: ['mas'] }); s.hero.hand = ['caracola']; s.hero.coins = 9;
+    const n = dispatch(s, { a: 'play', i: 0 });
+    expect(n.events.filter((e) => e.e === 'clue')).toEqual([{ e: 'clue', i: 0 }]);
+    const spent = dispatch(n.state, { a: 'special' }).state;
+    expect([spent.hero.ecos, spent.heard, facts(spent)[0]!.text]).toEqual([0, 1, VOICES[0]!.fact]);
+  });
+  it('el destino sugerido lleva siempre a cumplir el acto', () => {
+    const s = fresh({ creatures: [] }); expect(s.ecosAt[destination(s)!]).toBeGreaterThan(0);
+    s.hero.ecos = 4; expect(destination(s)).toBe('observatorio');
+    s.act = 2; s.lamps = { faro: 2, capilla: 2 }; expect(destination(s)).toBe('socavon');
+    s.act = 3; expect(destination(s)).toBe('salar');
+  });
+  it('cada investigador tiene su propia entrada', () => { expect(new Set(HERO_IDS.map((h) => intro(h)[2]!.text)).size).toBe(4); });
+});
+
 describe('acto final', () => {
   const last = (patch: Partial<GameState> = {}) => { const s = fresh({ act: 3, omen: 'grito', creatures: [], bag: ['mas'], ...patch }); s.hero.loc = 'salar'; s.hero.hand = []; s.hero.play = []; return s; };
   it('el Oyente cumple su anuncio solo con quien está en el Salar, y anuncia otro', () => {
@@ -256,8 +274,8 @@ describe('acto final', () => {
     expect(settle(freshPage('ines'), end).log).toContain('badajo');
   });
   it('todo desenlace tiene un final escrito', () => {
-    for (const over of ['victoria', 'cuerpo', 'mente', 'marea', 'huida'] as const) for (const flags of [[], ['aviso', 'badajo']] as GameState['flags'][]) {
-      const e = epilogue({ over, flags, act: 3 }); expect(e.title).toBeTruthy(); expect(e.lines.every(Boolean)).toBe(true);
+    for (const over of ['victoria', 'cuerpo', 'mente', 'marea', 'huida'] as const) for (const flags of [[], ['aviso', 'lamarca', 'badajo'], ['solo', 'rota']] as GameState['flags'][]) {
+      const e = epilogue({ over, flags, act: 3, hero: { id: 'ines' } }); expect(e.title).toBeTruthy(); expect(e.lines.every(Boolean)).toBe(true);
     }
   });
   it('retirarse conserva la experiencia y no deja cicatriz, pero no con criaturas encima', () => {

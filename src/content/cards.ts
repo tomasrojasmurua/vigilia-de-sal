@@ -35,7 +35,7 @@ const list: CardDef[] = [
   { id: 'reloj', type: 'suceso', name: 'Reloj detenido', cost: 2, fast: true, icons: ['ingenio'], text: 'Ganas 2 acciones.', use: [{ k: 'actions', n: 2 }] },
   { id: 'carta', type: 'suceso', name: 'Tabla de mareas', cost: 3, icons: ['ingenio', 'ingenio'], text: 'La marea baja 2.', use: [{ k: 'tide', n: -2 }] },
   { id: 'contener', type: 'suceso', name: 'Contener el aliento', cost: 1, fast: true, icons: ['temple'], text: 'Borra todo el ruido del pueblo.', use: [{ k: 'hush' }] },
-  { id: 'caracola', type: 'suceso', name: 'Caracola partida', cost: 2, icons: ['ingenio'], text: 'Ganas 1 eco. 1 ruido.', use: [{ k: 'eco', n: 1 }, { k: 'noise', n: 1 }] },
+  { id: 'caracola', type: 'suceso', name: 'Caracola partida', cost: 2, icons: ['ingenio'], text: 'Consigues 1 pista. 1 ruido.', use: [{ k: 'eco', n: 1 }, { k: 'noise', n: 1 }] },
   { id: 'jornal', type: 'suceso', name: 'Jornal atrasado', cost: 0, icons: [], text: 'Consigue 3 fichas y 1 carta.', use: [{ k: 'coins', n: 3 }, { k: 'draw', n: 1 }] },
   { id: 'impulso', type: 'suceso', name: 'Apretar los dientes', cost: 1, fast: true, icons: ['vigor', 'temple'], text: '+3 en tu próxima prueba.', use: [{ k: 'boost', n: 3 }] },
   { id: 'arena', type: 'suceso', name: 'Puñado de arena', cost: 1, fast: true, icons: ['vigor'], text: 'Ciega por una noche a todo lo que haya aquí.', use: [{ k: 'stunHere', n: 1 }], foe: true },

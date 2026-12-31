@@ -10,6 +10,7 @@ import { BAGS, STONES } from '../content/stones.ts';
 import { LOCATIONS, LOC_IDS } from '../content/locations.ts';
 import { ENCOUNTERS } from '../content/encounters.ts';
 import { SCENARIO, STORIES, TIDE_CARDS } from '../content/scenario.ts';
+import { VOICES } from '../content/story.ts';
 
 /**
  * Motor de reglas. `dispatch` es puro: recibe un estado y una acción y devuelve
@@ -79,6 +80,8 @@ class Run {
   eco(n: number) {
     this.hero.ecos += n;
     if (n) this.emit({ e: 'eco', n });
+    // Cada pista nueva es una voz: la historia avanza en el mismo orden, se busque donde se busque.
+    for (let i = 0; i < n && this.s.heard < VOICES.length; i++) this.emit({ e: 'clue', i: this.s.heard++ });
   }
   noise(n: number, at: LocId = this.hero.loc) {
     this.s.noise[at] = (this.s.noise[at] ?? 0) + n;
@@ -333,7 +336,7 @@ class Run {
         break;
       case 'choice': {
         const ch = encounterById(source.enc).choices[source.i]!;
-        this.emit({ e: 'story', text: (ok ? ch.winText : ch.failText) ?? '' });
+        this.emit({ e: 'story', text: (ok ? ch.winText : ch.failText) ?? '', fx: (ok ? ch.win : ch.fail) ?? [] });
         this.apply(ok ? ch.win : ch.fail ?? []);
         this.finishNight();
         break;
@@ -505,7 +508,7 @@ class Run {
         s.pending = null;
         if (ch.flag) s.flags.push(ch.flag);
         if (id in STORIES) {
-          this.emit({ e: 'story', text: ch.winText });
+          this.emit({ e: 'story', text: ch.winText, fx: ch.win });
           this.apply(ch.win);
           if (id === 'final') { s.stats.xp += SCENARIO.xp.win; this.end('victoria'); }
           break;
@@ -513,7 +516,7 @@ class Run {
         if (ch.cost) this.eco(-ch.cost);
         if (ch.test) this.roll(ch.test, { t: 'choice', enc: id, i: a.i });
         else {
-          this.emit({ e: 'story', text: ch.winText });
+          this.emit({ e: 'story', text: ch.winText, fx: ch.win });
           this.apply(ch.win);
           this.finishNight();
         }
@@ -641,6 +644,12 @@ export function canPlay(s: GameState, id: CardId): boolean {
   return c.type !== 'pericia' && c.cost <= s.hero.coins && (!!c.fast || s.actions > 0) && (!c.foe || s.creatures.some((x) => x.loc === s.hero.loc));
 }
 
+/** Adónde conviene ir ahora para avanzar en la historia. */
+export function destination(s: GameState): LocId | null {
+  const near = (ls: readonly LocId[]) => [...ls].sort((a, b) => route(s.hero.loc, a).length - route(s.hero.loc, b).length || s.ecosAt[b] - s.ecosAt[a])[0] ?? null;
+  if (s.act === 1) return s.hero.ecos >= SCENARIO.decipher.ecos ? SCENARIO.decipher.at : near(LOC_IDS.filter((l) => s.ecosAt[l] > 0));
+  return s.act === 2 ? near(SCENARIO.lamps.at.filter((l) => (s.lamps[l] ?? 0) < SCENARIO.lamps.need)) : SCENARIO.bell.at;
+}
 export function objectiveReady(s: GameState): boolean {
   if (s.act === 1) return s.hero.loc === SCENARIO.decipher.at && s.hero.ecos >= SCENARIO.decipher.ecos;
   if (s.act === 2) return SCENARIO.lamps.at.includes(s.hero.loc) && (s.lamps[s.hero.loc] ?? 0) < SCENARIO.lamps.need;
@@ -711,7 +720,7 @@ export function newGame(heroId: HeroId, difficulty: Difficulty, seed: number, ba
   const def = HEROES[heroId];
   const cfg = SCENARIO.difficulty[difficulty];
   const s: GameState = {
-    v: 5, flags: [], omen: null, bag: [...BAGS[difficulty]], rng: seed | 0, difficulty, round: 1, actions: SCENARIO.actionsPerRound,
+    v: 6, heard: 0, flags: [], omen: null, bag: [...BAGS[difficulty]], rng: seed | 0, difficulty, round: 1, actions: SCENARIO.actionsPerRound,
     tide: 0, tideMax: cfg.tideMax, stage: 0, act: 1, lamps: {}, tolls: 0,
     hero: { id: heroId, hp: def.hp - (bag.scarHp ?? 0), luc: def.luc - (bag.scarLuc ?? 0), loc: SCENARIO.start, play: [], hand: [], deck: [...(bag.deck ?? DECKS[heroId].cards), DECKS[heroId].weakness], discard: [], coins: SCENARIO.startCoins, boost: 0, ecos: 0, freeReroll: true },
     creatures: [], nextUid: 1, noise: {},

@@ -45,6 +45,10 @@ npm run bake       # vuelve a esculpir modelos y mundo (solo si cambias tools/)
 | `tools` | Esculturas y mundo como código, que se hornean a `src/assets`. |
 | `dev` | Visores, capturas y partidas automáticas en el navegador. |
 
+## Historia
+
+El mundo, los personajes y la cronología están en [`docs/mundo.md`](docs/mundo.md) (cuenta toda la trama). Los textos de la historia están en `src/content/story.ts`.
+
 ## Añadir contenido
 
 - **Carta:** su id en `CardId`, una entrada en `src/content/cards.ts`, su ilustración en `src/ui/art.ts` y una copia en algún mazo.

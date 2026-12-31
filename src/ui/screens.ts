@@ -2,7 +2,6 @@ import type { CardId, Difficulty, GameState, HeroId, Outcome } from '../core/typ
 import { HEROES, HERO_IDS } from '../content/heroes.ts';
 import { DECK_SIZE, swap, swapsFor, upgrade, upgradeFor, type Page } from '../core/diary.ts';
 import { CARDS, DECKS } from '../content/cards.ts';
-import { epilogue } from '../content/scenario.ts';
 import type { Quality } from '../render/stage.ts';
 import { cardFace } from './card.ts';
 import { button, el } from './dom.ts';
@@ -33,7 +32,7 @@ export class Screens {
     const pick = (h: HeroId) => { hero = h; draw(); o.onFocus(h); };
     const turn = (n: number) => pick(HERO_IDS[(HERO_IDS.indexOf(hero) + n + HERO_IDS.length) % HERO_IDS.length]!);
     this.put('choose', [el('div', 'nav', [button('round', '✕', o.onBack, 'Volver'), button('round', '‹', () => turn(-1), 'Anterior'), button('round', '›', () => turn(1), 'Siguiente')]),
-      el('div', 'side', [card, modes, el('div', 'row', [button('big', 'Mazo', () => this.deck(hero, o.page(hero), (p) => { o.onPage(hero, p); draw(); })), button('big gold', 'Velar', () => o.onStart(hero, diff))])])]);
+      el('div', 'side', [card, modes, el('div', 'row', [button('big', 'Mazo', () => this.deck(hero, o.page(hero), (p) => { o.onPage(hero, p); draw(); })), button('big gold', 'Empezar', () => o.onStart(hero, diff))])])]);
     pick(hero);
     return pick;
   }
@@ -78,12 +77,11 @@ export class Screens {
       row('noise', 'De noche, las criaturas van al lugar más ruidoso. En silencio, se quedan quietas. El Velo te sigue siempre.'),
       row('vigor', 'Una criatura en tu lugar te traba. Todo lo que no sea atacar o zafarte te cuesta un golpe, y si te vas te sigue.'),
       row('end', 'Tienes 3 acciones. Cada amanecer recibes 1 carta y 1 ficha. Si agotas el mazo, sube la marea.'),
-      row('goal', 'Cumple los tres actos antes de que suba la marea. Cada noche da experiencia para mejorar tu mazo; caer deja cicatrices.'),
+      row('cuaderno', 'Toca el objetivo, arriba, para abrir tu cuaderno: qué hacer ahora y qué sabes de la historia. El mar vuelve cuando se llena la barra.'),
     ]), button('big gold', 'Entendido', onClose)]);
   }
-  end(outcome: Outcome, s: GameState, onAgain: () => void, onTitle: () => void) {
-    const t = epilogue(s);
-    this.put(`end ${outcome === 'victoria' ? 'win' : ''}`, [el('h1', '', [t.title]), ...t.lines.map((x) => el('p', '', [x])), el('p', 'tally', [`Rondas ${s.round} · Criaturas deshechas ${s.stats.slain} · Insistencias ${s.stats.insisted}`]),
+  end(outcome: Outcome, s: GameState, title: string, onAgain: () => void, onTitle: () => void) {
+    this.put(`end ${outcome === 'victoria' ? 'win' : ''}`, [el('h1', '', [title]), el('p', 'tally', [`Noches ${s.round} · Criaturas deshechas ${s.stats.slain} · Insistencias ${s.stats.insisted}`]),
       el('div', 'gain', [el('span', '', [`+${s.stats.xp} de experiencia`]), outcome === 'cuerpo' || outcome === 'mente' ? el('span', 'scars', [`Cicatriz de ${outcome === 'cuerpo' ? 'cuerpo' : 'lucidez'}`]) : '']),
       el('div', 'row', [button('big gold', 'Otra noche', onAgain), button('big', 'Inicio', onTitle)])]);
   }

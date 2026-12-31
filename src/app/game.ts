@@ -5,6 +5,7 @@ import type { Action, CardId, CreatureId, GameState, HeroId } from '../core/type
 import { CREATURES } from '../content/creatures.ts';
 import { HEROES } from '../content/heroes.ts';
 import { LOCATIONS, LOC_IDS } from '../content/locations.ts';
+import { epilogue, intro as opening, type Page } from '../content/story.ts';
 import { SCENARIO } from '../content/scenario.ts';
 import { Stage, type Quality } from '../render/stage.ts';
 import { setPortrait } from '../ui/card.ts';
@@ -30,6 +31,8 @@ export class Game {
   state: GameState | null = null;
   busy = false;
   private aiming = false;
+  /** Último acto cuyo objetivo ya se explicó. */
+  private briefed = 0;
   private readonly faces = new Map<HeroId, string>();
   private hintTimer = 0; private hintUntil = 0;
   private wake: { release(): Promise<void> } | null = null;
@@ -41,7 +44,7 @@ export class Game {
       act: (a) => { this.audio.tap(); void this.act(a); }, menu: () => this.openMenu(), deny: () => this.audio.deny(),
       aim: (i) => this.setAim(i),
     });
-    this.director = new Director(this.stage, this.audio, this.hud, (id, t) => this.hint(id, t));
+    this.director = new Director(this.stage, this.audio, this.hud, (id, t) => this.hint(id, t), (id) => this.once(id));
     this.stage.onFrame = () => this.hud.track(this.stage, !this.busy && !this.state?.pending && !this.state?.over);
     this.bindTouch(canvas);
   }
@@ -102,7 +105,8 @@ export class Game {
     const [x, y, z] = this.stage.world.nodes[s.hero.loc];
     if (intro) { this.stage.rig.look(x - 3, y, z - 2, { dist: 27, pitch: 0.8 }); this.stage.rig.snap(); }
     void this.stage.fade(1, 1.4);
-    if (intro) { this.stage.focus(s.hero.loc, { lag: 0.5 }); for (const t of SCENARIO.intro) await this.hud.read('', t); }
+    this.briefed = s.act;
+    if (intro) { await this.director.tellScene(opening(s.hero.id)); await this.hud.brief(s); }
     this.stage.focus(s.hero.loc, { lag: 2 });
     this.busy = false; this.refresh();
     if (s.pending?.kind === 'test' && s.pending.stone) await this.stage.bag.draw(s.pending.stone, false, { stir: () => {}, land: () => this.audio.die() });
@@ -124,9 +128,14 @@ export class Game {
     this.clearMarks();
     try { await this.director.play(events, state); } catch (e) { console.error(e); }
     this.stage.tw.rate = 1; this.director.sync(state); this.busy = false;
-    if (state.over) { this.hud.show(false); this.screens.end(state.over, state, () => { this.enter(); void this.choose(); }, () => { void this.stage.fade(0, 0.4).then(() => { this.title(); return this.stage.fade(1, 0.8); }); }); return; }
+    if (state.over) {
+      const end = epilogue(state), looks: Page['look'][] = state.over === 'victoria' ? ['bahia', 'pulperia', 'salar', 'investigador', 'estacion'] : state.over === 'marea' ? ['bahia'] : ['investigador'];
+      await this.director.tellScene(end.lines.map((text, i) => ({ text, ...(i ? {} : { title: end.title }), ...(looks[i] ? { look: looks[i] } : {}) })));
+      this.hud.show(false); this.screens.end(state.over, state, end.title, () => { this.enter(); void this.choose(); }, () => { void this.stage.fade(0, 0.4).then(() => { this.title(); return this.stage.fade(1, 0.8); }); }); return;
+    }
+    if (!state.pending && state.act !== this.briefed) { this.briefed = state.act; this.busy = true; await this.hud.brief(state); this.busy = false; }
     this.refresh();
-    if (!state.pending && state.ecosAt[state.hero.loc] > 0 && state.act === 1) this.hint('investigar', 'Investiga para reunir ecos');
+    if (!state.pending && state.ecosAt[state.hero.loc] > 0 && state.act === 1) this.hint('investigar', 'Los cristales verdes son pistas: toca Investigar');
     if (!state.pending && state.actions) this.hint('mover', 'Toca un lugar vecino para moverte');
     if (state.pending?.kind === 'test' && !state.pending.stone) this.hint('reforzar', 'Toca las cartas iluminadas para subir tu valor');
     if (!state.pending && !state.actions) this.hint('fin', 'Sin acciones: termina la ronda');
@@ -148,6 +157,8 @@ export class Game {
     if (i) this.stage.rig.look(0, 0, 0.5, { dist: 35, pitch: 0.95, lag: 3 }); else if (!this.busy) this.stage.focus(this.state.hero.loc);
     this.marks();
   }
+  /** Presentaciones de lugares y criaturas: una vez por jugador. */
+  private once(id: string) { if (this.prefs.hints.includes(id)) return false; this.prefs.hints.push(id); storage.savePrefs(this.prefs); return true; }
   /** Cada consejo aparece una sola vez por jugador. */
   private hint(id: string, text: string) {
     // Un consejo a la vez: el siguiente espera a la próxima ocasión.

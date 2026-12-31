@@ -1,0 +1,10 @@
+import { createRequire } from 'node:module';
+const { chromium } = createRequire('/opt/node22/lib/node_modules/')('playwright');
+const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const p = await b.newPage({ viewport: { width: 420, height: 200 } });
+p.on('console', (m) => m.type() === 'error' && console.log('CONSOLA', m.text().slice(0, 900))); p.on('pageerror', (e) => console.log('ERROR', e.stack?.slice(0, 900)));
+await p.goto('http://localhost:5199/'); await p.getByText('Comenzar').waitFor({ timeout: 40000 });
+const run = p.evaluate(async () => { const m = await import('/dev/auto.ts'); return m.auto(window.game, [3, 11, 25, 42, 77, 90], ['ines', 'mateo', 'elvira', 'bautista']); });
+const r = await Promise.race([run, new Promise((_, no) => setTimeout(() => no(new Error('tiempo agotado')), 55000))]).catch(async (e) => 'FALLO ' + e.message.slice(0, 600));
+console.log(r); if (typeof r === 'string') console.log(await p.evaluate(() => JSON.stringify({ busy: window.game.busy, s: window.game.state && { r: window.game.state.round, p: window.game.state.pending } })).catch(() => ''));
+await b.close();

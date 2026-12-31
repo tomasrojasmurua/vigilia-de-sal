@@ -1,0 +1,22 @@
+/** Escena de prueba: dev/world.html?loc=faro&dist=14&foes=salobre@faro,velo@faro&lit=1&boss=1 */
+import { Stage } from '../src/render/stage.ts';
+import { LOC_IDS } from '../src/content/locations.ts';
+import { LISTENER } from '../src/content/layout.ts';
+import { SCENARIO } from '../src/content/scenario.ts';
+import type { CreatureId, Face, LocId } from '../src/core/types.ts';
+const q = new URLSearchParams(location.search);
+const s = new Stage(document.getElementById('c') as HTMLCanvasElement, (q.get('q') ?? 'media') as 'media');
+await s.load(() => {});
+const loc = (q.get('loc') ?? 'pulperia') as LocId;
+s.placeHero((q.get('h') ?? 'ines') as 'ines', loc);
+(q.get('foes') ?? '').split(',').filter(Boolean).forEach((f, i) => { const [t, l] = f.split('@'); s.addCreature(i + 1, t as CreatureId, l as LocId); });
+for (const l of LOC_IDS) s.echoes.set(l, 2);
+s.marks.set(loc, { noise: Number(q.get('noise') ?? 0) }); for (const l of LOC_IDS) if (l !== loc) s.marks.set(l, { reach: 1 });
+if (q.get('lit')) for (const l of SCENARIO.lamps.at) await s.lightLamp(l, true);
+await s.raiseListener(Number(q.get('boss') ?? 0));
+s.focus(loc, { ...(q.get('dist') ? { dist: +q.get('dist')! } : {}), ...(q.get('pitch') ? { pitch: +q.get('pitch')! } : {}) });
+if (q.get('look') === 'boss') s.rig.look(LISTENER[0], 2.4, LISTENER[1], { dist: Number(q.get('dist') ?? 15), pitch: 0.2 });
+s.rig.snap(); (s as unknown as { post: { uniforms: { uFade: { value: number } } } }).post.uniforms.uFade.value = 1;
+if (q.get('dice')) void s.dice.roll(q.get('dice')!.split(',') as Face[], () => {});
+for (let i = 0; i < (q.get('dice') ? 34 : 3); i++) s.frame(0.05);
+document.title = 'listo'; console.warn(JSON.stringify(s.stats()));

@@ -1,0 +1,25 @@
+/** Capturas de estados concretos de la interfaz. node dev/ui.mjs */
+import { createRequire } from 'node:module';
+const { chromium } = createRequire('/opt/node22/lib/node_modules/')('playwright');
+const which = process.argv[2];
+const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const p = await b.newPage({ viewport: { width: 844, height: 390 } });
+p.on('console', (m) => m.type() === 'error' && console.log('CONSOLA', m.text().slice(0, 600))); p.on('pageerror', (e) => console.log('ERROR', e.stack?.slice(0, 500)));
+await p.goto('http://localhost:5199/'); await p.getByText('Comenzar').waitFor({ timeout: 40000 });
+await p.evaluate(async (which) => {
+  const g = window.game, E = await import('/src/core/engine.ts'); g.prefs.hints = ['mover', 'investigar', 'insistir', 'ruido', 'llega', 'noche', 'fin', 'acto1', 'acto2', 'acto3'];
+  Object.defineProperty(g.stage.tw, 'rate', { get: () => 12, set: () => {} }); g.stage.adapt = () => {};
+  const s = E.newGame('bautista', 'vigilia', 5);
+  Object.assign(s, { act: 3, tide: 11, tolls: 3, lamps: { faro: 2, capilla: 2, socavon: 2 }, actions: 2, creatures: [{ uid: 1, type: 'doblador', loc: 'salar', hp: 3, stun: 0 }, { uid: 2, type: 'velo', loc: 'salar', hp: 1, stun: 1 }] });
+  Object.assign(s.hero, { loc: 'salar', hp: 5, luc: 2, ecos: 3, items: ['barreta', 'caja', 'diapason', 'vendas', 'reloj'] });
+  if (which === 'test') s.pending = { kind: 'test', test: { attr: 'temple', diff: 1 }, dice: ['luz', 'sal', 'ojo', 'sal'], source: { t: 'toll' }, freeRerolls: 0 };
+  if (which === 'fin') { s.over = 'victoria'; }
+  await g.begin(s, false); g.stage.rig.snap();
+  if (which === 'marea') void g.hud.read('Patas en la niebla', 'Algo muy alto cruza la vía sin tocarla.', 'tidecard');
+  if (which === 'menu') document.querySelector('[aria-label="Menú"]').click();
+  if (which === 'ayuda') g.screens.help(() => {});
+  if (which === 'item') document.querySelector('[aria-label="Caja de música"]').click();
+  if (which === 'apuntar') { document.querySelector('[aria-label="Caja de música"]').click(); document.querySelector('.tip .small').click(); g.stage.rig.snap(); }
+  if (which === 'fin') { g.hud.show(false); g.screens.end('victoria', s, () => {}, () => {}); }
+}, which);
+await p.waitForTimeout(1500); await p.screenshot({ path: `.shots/ui-${which}.png` }); await b.close();

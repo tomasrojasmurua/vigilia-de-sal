@@ -1,0 +1,118 @@
+import type { Audio, Voice } from '../audio/audio.ts';
+import { tideCardById } from '../core/engine.ts';
+import type { GameEvent, GameState, LocId } from '../core/types.ts';
+import { HEROES } from '../content/heroes.ts';
+import { ITEMS } from '../content/items.ts';
+import { SCENARIO } from '../content/scenario.ts';
+import type { Stage } from '../render/stage.ts';
+import type { Hud } from '../ui/hud.ts';
+
+type Of<K extends GameEvent['e']> = Extract<GameEvent, { e: K }>;
+
+/** Convierte los eventos del motor en cámara, animación, sonido y texto, uno tras otro. */
+export class Director {
+  private view = { hp: 0, luc: 0, ecos: 0, tide: 0 };
+  private noise: Partial<Record<LocId, number>> = {};
+  private here: LocId = 'pulperia';
+  private away = false;
+
+  constructor(private readonly stage: Stage, private readonly audio: Audio, private readonly hud: Hud, private readonly hint: (id: string, text: string) => void) {}
+
+  /** Coloca la escena tal como dice el estado, sin animar. */
+  sync(s: GameState) {
+    this.here = s.hero.loc; this.noise = { ...s.noise };
+    this.view = { hp: s.hero.hp, luc: s.hero.luc, ecos: s.hero.ecos, tide: s.tide };
+    this.stage.syncCreatures(s.creatures);
+    for (const [l, n] of Object.entries(s.ecosAt)) this.stage.echoes.set(l as LocId, n);
+    for (const l of Object.keys(s.ecosAt) as LocId[]) this.stage.marks.set(l, { noise: s.noise[l] ?? 0 });
+    for (const l of SCENARIO.lamps.at) if ((s.lamps[l] ?? 0) >= SCENARIO.lamps.need) void this.stage.lightLamp(l, true);
+    this.mood(s);
+  }
+  mood(s: GameState) {
+    this.audio.tension = Math.min(1, 0.08 + 0.5 * (s.tide / s.tideMax) + 0.16 * (s.act - 1) + 0.12 * s.creatures.filter((c) => c.loc === s.hero.loc).length);
+    this.audio.panic = 1 - Math.min(s.hero.luc / HEROES[s.hero.id].luc, s.hero.hp / HEROES[s.hero.id].hp);
+  }
+  private home(lag = 2.6) { this.stage.focus(this.here, { lag }); this.away = false; }
+  private look(l: LocId) { if (l !== this.here) { this.stage.focus(l, { dist: 11, lag: 3.4 }); this.away = true; return this.stage.tw.wait(0.55); } return Promise.resolve(); }
+
+  async play(events: readonly GameEvent[], s: GameState) {
+    for (let i = 0; i < events.length; i++) {
+      const e = events[i]!;
+      if (e.e === 'creep') {
+        // Todos se mueven a la vez, vistos desde lo alto.
+        const all: Of<'creep'>[] = [];
+        while (events[i]?.e === 'creep') all.push(events[i++] as Of<'creep'>);
+        i--; await this.creep(all);
+      } else await this.one(e, s, events[i + 1]);
+    }
+    if (this.away && !s.over) this.home();
+  }
+  private async creep(all: Of<'creep'>[]) {
+    const [x, y, z] = this.stage.world.nodes[this.here];
+    this.stage.rig.look(x * 0.75, y, z * 0.7, { dist: 21, pitch: 0.86, lag: 2.6 }); this.away = true;
+    await this.stage.tw.wait(0.5);
+    await Promise.all(all.map((c, i) => this.stage.creep(c.uid, c.path, () => { if (i < 2) this.audio.step(0.6); })));
+    const near = all.filter((c) => c.path[c.path.length - 1] === this.here);
+    this.home();
+    if (near[0]) { this.audio.voice(this.stage.creatures.get(near[0].uid)!.kind as Voice); this.stage.dread = 0.4; this.hint('llega', 'Golpeará la próxima noche: ataca o aléjate'); await this.stage.tw.wait(0.6); }
+  }
+  private meters(s: GameState) { this.hud.meters(this.view, s); }
+
+  private async one(e: GameEvent, s: GameState, next?: GameEvent): Promise<void> {
+    const { stage, audio, hud } = this, tw = stage.tw;
+    switch (e.e) {
+      case 'walk': this.here = e.to; for (const l of Object.keys(s.ecosAt) as LocId[]) stage.marks.set(l, { reach: 0 }); await stage.walkHero(e.from, e.to, () => audio.step()); break;
+      case 'roll': audio.card(); await stage.dice.roll(e.dice, () => audio.die()); if (e.dice.includes('sal')) this.hint('insistir', 'Insistir repite los dados vacíos a cambio de lucidez'); break;
+      case 'reroll': await stage.dice.reroll(e.dice, e.changed, () => audio.die()); break;
+      case 'result': {
+        hud.hidePanel(); await tw.wait(0.28);
+        const good = e.source.t === 'attack' || e.source.t === 'lamp' || e.source.t === 'toll' ? e.hits > 0 : e.ok;
+        if (good) audio.success(); else audio.fail();
+        await stage.dice.clear();
+        if (e.source.t === 'attack') await stage.heroStrike(e.source.uid, () => { if (e.hits) audio.hit(); else audio.step(0.5); });
+        break;
+      }
+      case 'noise': {
+        this.noise[e.at] = (this.noise[e.at] ?? 0) + e.n; stage.marks.set(e.at, { noise: this.noise[e.at]! }); audio.noise(e.n);
+        this.hint('ruido', 'El ruido atrae a las criaturas'); if (e.at !== this.here && e.n > 1) { await this.look(e.at); await tw.wait(0.5); } else await tw.wait(0.12); break;
+      }
+      case 'hush': for (const l of Object.keys(this.noise) as LocId[]) stage.marks.set(l, { noise: 0 }); this.noise = {}; await tw.wait(0.15); break;
+      case 'hp': case 'luc': {
+        this.view[e.e] += e.n; this.meters(s);
+        if (e.n < 0) { if (e.e === 'hp') { audio.wound(); stage.flinchHero(); navigator.vibrate?.(45); } else { audio.unravel(); stage.dread = Math.max(stage.dread, 0.7); navigator.vibrate?.([18, 40, 18]); } } else audio.heal();
+        this.mood({ ...s, hero: { ...s.hero, hp: this.view.hp, luc: this.view.luc } }); await tw.wait(0.38); break;
+      }
+      case 'eco': this.view.ecos += e.n; this.meters(s); if (e.n > 0) { audio.echo(); const h = stage.hero!.fig.mesh.position.clone(); h.y += 1; stage.sparks.burst(h, 0x7fffe0, 24, 1.3, 2.4); } stage.echoes.set(this.here, s.ecosAt[this.here]); await tw.wait(0.3); break;
+      case 'actions': await tw.wait(0.1); break;
+      case 'ecosAt': stage.echoes.set(e.at, s.ecosAt[e.at]); await this.look(e.at); audio.echo(); await tw.wait(0.45); break;
+      case 'item': audio.heal(); hud.render({ ...s, pending: null, hero: { ...s.hero, ...this.view } }, true); await hud.read(ITEMS[e.id].name, ITEMS[e.id].text); break;
+      case 'itemUsed': if (e.id === 'dinamita') { audio.boom(); stage.rig.shake(0.5); const h = stage.hero!.fig.mesh.position.clone(); h.y += 0.4; h.z += 0.5; stage.sparks.burst(h, 0xffa050, 140, 6, 4); } else if (e.id === 'caja') audio.box(); else audio.card(); await tw.wait(0.25); break;
+      case 'spawn': {
+        stage.addCreature(e.uid, e.type, e.at).mat.fx.uDissolve.value = 1; await this.look(e.at); audio.crack(); audio.voice(e.type); this.stage.dread = Math.max(stage.dread, 0.3); await stage.emerge(e.uid); await tw.wait(0.3); break;
+      }
+      case 'strike': { const k = stage.creatures.get(e.uid); if (!k) break; if (this.away) { this.home(4); await tw.wait(0.4); } audio.voice(k.kind as Voice); await stage.lunge(e.uid, () => audio.hit()); break; }
+      case 'hurt': if (e.dead) { audio.crack(); hud.dropChip(e.uid); } else audio.hit(); await stage.hurtCreature(e.uid, e.dead); break;
+      case 'stun': stage.setStun(e.uid, true); audio.lamp(); await tw.wait(0.25); break;
+      case 'night': hud.hidePanel(); this.hint('noche', 'De noche todo se mueve hacia el ruido'); await tw.wait(0.2); break;
+      case 'encounter': if (this.away) this.home(); audio.card(); { const [x, y, z] = stage.world.nodes[this.here]; stage.rig.look(x + 1.9, y + 0.9, z - 0.2, { dist: 8.2, pitch: 0.5, yaw: 0.12, lag: 2.2 }); this.away = true; } await tw.wait(0.45); break;
+      case 'story': await hud.read('', e.text); break;
+      case 'tide': this.view.tide = e.tide; this.meters(s); audio.tide(); if (next?.e !== 'over') { void stage.raiseListener(s.act === 3 ? 1 : 0.42 * (e.tide / s.tideMax), 1.6); await tw.wait(0.4); } break;
+      case 'tideCard': { const c = tideCardById(e.id); if (this.away) this.home(); await hud.read(c.title, c.text, 'tidecard'); break; }
+      case 'act': {
+        audio.toll(); const a = SCENARIO.acts[e.act];
+        if (e.act === 3) { const [x, , z] = stage.world.listener; stage.rig.look(x, 2.6, z + 1, { dist: 17, pitch: 0.22, lag: 1.6 }); this.away = true; audio.voice('oyente'); stage.dread = 0.9; await stage.raiseListener(1, 3.4); }
+        await hud.read(a.title, SCENARIO.actStory[e.act], 'act'); if (this.away) this.home(); break;
+      }
+      case 'lamp': if (e.lit) { audio.lamp(); this.stage.focus(e.at, { dist: 15, lag: 2 }); this.away = true; await stage.lightLamp(e.at); await tw.wait(0.5); } else { audio.echo(); const [x, y, z] = stage.world.nodes[e.at]; const p = stage.hero!.fig.mesh.position.clone().set(x, y + 1.4, z - 0.8); stage.sparks.burst(p, 0xffb060, 40, 1.6, 2); await tw.wait(0.4); } break;
+      case 'toll': audio.toll(); stage.rig.shake(0.14); await stage.listenerHurt(); break;
+      case 'pulse': { const [x, , z] = stage.world.listener; stage.rig.look(x, 2.2, z + 2, { dist: 17, pitch: 0.26, lag: 2.6 }); this.away = true; audio.voice('oyente'); await stage.listenerPulse(); this.home(); break; }
+      case 'dawn': if (this.away) this.home(); audio.card(); await tw.wait(0.2); break;
+      case 'over': {
+        hud.hidePanel(); const win = e.outcome === 'victoria', [x, , z] = stage.world.listener;
+        if (win || e.outcome === 'marea') { stage.rig.look(x, 2.4, z + 2, { dist: 17, pitch: 0.22, lag: 1.5 }); audio.voice('oyente'); if (!win) { await stage.raiseListener(1, 2.4); await stage.listenerPulse(); } else { audio.toll(); await stage.listenerHurt(); await stage.raiseListener(0, 3); } }
+        else { stage.dread = 1; await tw.wait(0.9); }
+        audio.ending(win); break;
+      }
+    }
+  }
+}

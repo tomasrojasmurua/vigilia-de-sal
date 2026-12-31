@@ -101,7 +101,7 @@ export class Stage {
     this.listener = this.make('oyente'); this.listener.fig.mesh.position.set(info.listener[0], -9, info.listener[2]);
     this.omen.position.set(info.listener[0], 3.4, info.listener[2] + 2.4);
     this.resize();
-    await this.renderer.compileAsync(s, this.rig.cam);
+    await Promise.all([this.renderer.compileAsync(s, this.rig.cam), this.bag.prepare(this.renderer)]);
     progress(1);
   }
   private make(kind: Species): Actor {

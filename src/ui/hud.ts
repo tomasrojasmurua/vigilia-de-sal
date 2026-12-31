@@ -1,5 +1,5 @@
 import { canInsist, canPlay, chance, encounterById, engagedWith, isLegal, matching, objectiveReady, skillFor, stoneMod, tideCardById } from '../core/engine.ts';
-import type { Action, Attr, CardId, GameEvent, GameState, LocId, StoneId } from '../core/types.ts';
+import type { Action, Attr, CardId, Effect, GameEvent, GameState, LocId, StoneId } from '../core/types.ts';
 import { CARDS, isBurden } from '../content/cards.ts';
 import { CREATURES } from '../content/creatures.ts';
 import { HEROES } from '../content/heroes.ts';
@@ -13,6 +13,8 @@ import { icon, type IconId } from './icons.ts';
 
 export interface HudHandlers { act: (a: Action) => void; menu: () => void; aim: (card: CardId | null) => void; deny: () => void }
 
+/** Resumen en iconos de lo que da la acción de un lugar. */
+const gains = (fx: readonly Effect[]) => fx.map((f) => f.k === 'hp' || f.k === 'luc' ? `<em>+${f.n}${icon(f.k)}</em>` : f.k === 'noise' ? `<em>${f.n}${icon('noise')}</em>` : f.k === 'card' ? `<em>+1${icon('mano')}</em>` : '').join('');
 const percent = (p: number) => `${Math.round(p * 100)}%`;
 const danger = (t: keyof typeof CREATURES) => CREATURES[t].hitHp + CREATURES[t].hitLuc;
 
@@ -21,7 +23,7 @@ export class Hud {
   readonly root = el('div', 'hud');
   private readonly face = el('img', 'face');
   private readonly hp = el('div', 'pips hp'); private readonly luc = el('div', 'pips luc');
-  private readonly goal = el('div', 'goal'); private readonly tide = el('div', 'tide'); private readonly ecos = el('div', 'ecos');
+  private readonly goal = el('div', 'goal'); private readonly tide = el('div', 'tide'); private readonly ecos = el('div', 'ecos'); private readonly omen = el('div', 'omen');
   private readonly coins = el('div', 'ecos coins'); private readonly fan = el('div', 'fan'); private readonly play = el('div', 'inplay'); private readonly tray = el('div', 'tray'); private readonly acts = el('div', 'acts'); private readonly panel = el('div', 'panel');
   private readonly tip = el('div', 'tip'); private readonly hint = el('div', 'hint'); private readonly veil = el('div', 'veil');
   private readonly tags = new Map<LocId, HTMLElement>(); private readonly chips = new Map<number, HTMLElement>();
@@ -33,7 +35,7 @@ export class Hud {
     this.face.alt = '';
     const top = el('div', 'top', [
       el('div', 'who', [this.face, el('div', 'bars', [this.hp, this.luc])]),
-      el('div', 'mid', [this.goal, this.tide]),
+      el('div', 'mid', [this.goal, this.tide, this.omen]),
       el('div', 'right', [this.coins, this.ecos, button('round', icon('menu'), on.menu, 'Menú')]),
     ]);
     for (const l of LOC_IDS) { const t = button('tag', LOCATIONS[l].name, () => { if (!this.aimAt(l)) this.on.act({ a: 'move', to: l }); }); this.tags.set(l, t); this.tagLayer.append(t); }
@@ -69,6 +71,7 @@ export class Hud {
     this.s = s; this.root.classList.toggle('busy', busy);
     this.meters({ hp: s.hero.hp, luc: s.hero.luc, ecos: s.hero.ecos, coins: s.hero.coins, tide: s.tide }, s);
     this.goal.textContent = this.goalText(s);
+    this.omen.textContent = s.omen && !s.over ? SCENARIO.omens[s.omen].text : ''; this.omen.classList.toggle('show', !!s.omen && !s.pending);
     this.renderCards(s, busy); this.renderActions(s, busy); this.renderChips(s);
     if (!busy) this.renderPending(s);
   }
@@ -92,7 +95,7 @@ export class Hud {
       if (objectiveReady(s)) add('goal', SCENARIO.acts[s.act].button, { a: 'objective' }, `gold ${risk}`, s.act === 1 ? '' : s.act === 2 ? odds('temple', 'lamp', SCENARIO.lamps.diff) : odds('temple', 'toll', SCENARIO.bell.diff));
       if (isLegal(s, { a: 'search' })) add('search', 'Investigar', { a: 'search' }, risk, odds('ingenio', 'search', LOCATIONS[s.hero.loc].diff));
       const sp = LOCATIONS[s.hero.loc].special;
-      if (sp && isLegal(s, { a: 'special' })) add('special', sp.label, { a: 'special' }, risk, sp.cost ? `<em>−${sp.cost}${icon('eco')}</em>` : '');
+      if (sp && isLegal(s, { a: 'special' })) add('special', sp.label, { a: 'special' }, risk, `${sp.cost ? `<em>−${sp.cost}${icon('eco')}</em>` : ''}${gains(sp.effects)}`);
     }
     const end = button(`act end ${s.actions ? '' : 'gold'}`, `${icon('end')}<span>Terminar</span><div class="left">${Array.from({ length: Math.max(3, s.actions) }, (_, i) => `<i class="${i < s.actions ? 'on' : ''}"></i>`).join('')}</div>`, () => this.on.act({ a: 'end' }), `Terminar la ronda. Quedan ${s.actions} acciones`);
     this.acts.append(end);
@@ -156,7 +159,7 @@ export class Hud {
     if (p.kind === 'encounter') {
       const e = encounterById(p.id);
       this.showPanel('story', [
-        el('h3', '', [LOCATIONS[e.loc].name]), el('p', '', [e.text]),
+        el('h3', '', [e.title ?? LOCATIONS[e.loc!].name]), el('p', '', [e.text]),
         el('div', 'choices', e.choices.map((c, i) => {
           const b = button('choice', '', () => this.on.act({ a: 'choose', i })); b.append(el('span', '', [c.label]));
           if (c.test) b.append(el('em', '', [], `${icon(c.test.attr)}${percent(chance(s, skillFor(s, c.test.attr, 'choice'), c.test.diff))}`));

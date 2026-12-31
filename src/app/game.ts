@@ -163,6 +163,7 @@ export class Game {
       onMute: () => { this.prefs.muted = !this.prefs.muted; this.audio.mute(this.prefs.muted); storage.savePrefs(this.prefs); return this.prefs.muted; },
       // La calidad cambia búferes y texturas: se guarda la partida y se recarga.
       onQuality: (q) => { this.prefs.quality = q; storage.savePrefs(this.prefs); location.reload(); },
+      onFlee: this.state && !this.busy && isLegal(this.state, { a: 'flee' }) ? () => { close(); void this.act({ a: 'flee' }); } : null,
       onHelp: () => this.screens.help(close),
       onQuit: () => { if (this.busy) { close(); return; } void this.stage.bag.clear(); void this.stage.fade(0, 0.4).then(() => { this.title(); return this.stage.fade(1, 0.8); }); },
     });

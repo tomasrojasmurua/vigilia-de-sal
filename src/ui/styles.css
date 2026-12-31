@@ -63,7 +63,7 @@ button:active:not(:disabled){transform:scale(.95)}button:disabled{opacity:.4;cur
 .sheet h2{font-size:33px}.sheet h4{color:var(--ember);font-size:16px;margin:2px 0 7px}.sheet .line{font:italic 500 16px/1.3 Texturina,serif;color:#cfd6cd}.sheet p+p,.stats+p{margin-top:5px}.stats{display:flex;gap:15px;font-size:19px;font-weight:700;margin:9px 0 6px}.stats .i{margin-right:3px}
 .modes{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--glass)}.modes button{flex:1;min-height:44px}.modes .on{background:#26484a;font-weight:700}.choose .row .big{flex:1}
 .choose .nav{position:absolute;left:var(--l);bottom:var(--b);display:flex;gap:10px}.nav .round{font-size:26px;width:50px;height:50px}
-.menu{display:grid;place-content:center;gap:9px;background:rgba(4,12,13,.8)}.menu .big{min-width:270px;min-height:48px}
+.menu{display:grid;grid-template-columns:repeat(2,minmax(230px,280px));place-content:center;gap:11px;background:rgba(4,12,13,.8)}.menu .big{min-width:270px;min-height:48px}
 .help{display:grid;place-content:center;justify-items:center;gap:14px;background:rgba(4,12,13,.93)}.help ul{list-style:none;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:12px 30px;max-width:760px}.help li{display:flex;gap:13px;align-items:center;font-size:16px}.help li span{font-size:27px;color:var(--ember)}
 .end{display:grid;place-content:center;justify-items:center;text-align:center;gap:13px;background:radial-gradient(rgba(4,12,13,.55),rgba(4,12,13,.92))}.end h1{font-size:clamp(38px,7vw,64px);color:var(--blood)}.end.win h1{color:var(--ember)}.end p{font:500 20px/1.35 Texturina,serif;max-width:560px;text-wrap:balance}.end .tally{font:500 15px "Alegreya Sans",sans-serif;color:var(--dim)}
 .turn{position:fixed;inset:0;z-index:9;background:#050d0e;display:none;place-content:center;text-align:center;gap:14px;font:600 24px Texturina,serif}.turn::before{content:"";width:46px;height:82px;border:3px solid var(--ember);border-radius:9px;margin:auto;animation:turn 2.4s infinite}@keyframes turn{40%,80%{transform:rotate(90deg)}}
@@ -86,3 +86,5 @@ button:active:not(:disabled){transform:scale(.95)}button:disabled{opacity:.4;cur
 .bagview ul{list-style:none;padding:0;max-width:600px;display:grid;gap:3px;font-size:16px}.bagview li b{color:var(--ember)}
 .test .choice span{white-space:nowrap}
 .testing .chip{visibility:hidden}
+.omen{display:none;margin:7px auto 0;width:max-content;max-width:44vw;padding:3px 12px;border-radius:12px;background:rgba(58,18,12,.82);border:1px solid var(--blood);font-size:15px;font-weight:700}.omen.show{display:block}.testing .omen{display:none}
+.menu .gold{grid-column:1/-1}.big.danger{background:var(--blood);border-color:var(--blood);color:#fff}

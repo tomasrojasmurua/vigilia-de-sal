@@ -1,6 +1,6 @@
 import type {
   Action, Attr, CardId, Creature, CreatureId, Difficulty, Effect, GameEvent, GameState, HeroId,
-  InPlay, LocId, Outcome, StoneId, TestKind, TestSource, TestSpec,
+  InPlay, LocId, OmenId, Outcome, StoneId, TestKind, TestSource, TestSpec,
 } from './types.ts';
 import { nextRandom } from './rng.ts';
 import { HEROES } from '../content/heroes.ts';
@@ -9,7 +9,7 @@ import { CARDS, isBurden, poolOf, COMMON_WEAKNESSES, DECKS } from '../content/ca
 import { BAGS, STONES } from '../content/stones.ts';
 import { LOCATIONS, LOC_IDS } from '../content/locations.ts';
 import { ENCOUNTERS } from '../content/encounters.ts';
-import { SCENARIO, TIDE_CARDS } from '../content/scenario.ts';
+import { SCENARIO, STORIES, TIDE_CARDS } from '../content/scenario.ts';
 
 /**
  * Motor de reglas. `dispatch` es puro: recibe un estado y una acción y devuelve
@@ -17,7 +17,8 @@ import { SCENARIO, TIDE_CARDS } from '../content/scenario.ts';
  */
 /** Superar una prueba por este margen es un acierto holgado: rinde el doble. */
 export const WIDE = 2;
-const ENC = new Map(ENCOUNTERS.map((e) => [e.id, e]));
+const ENC = new Map([...ENCOUNTERS, ...Object.values(STORIES)].map((e) => [e.id, e]));
+const OMENS = Object.keys(SCENARIO.omens) as OmenId[];
 const TIDE = new Map(TIDE_CARDS.map((c) => [c.id, c]));
 export const encounterById = (id: string) => ENC.get(id)!;
 export const tideCardById = (id: string) => TIDE.get(id)!;
@@ -327,7 +328,8 @@ class Run {
         if (!ok) break;
         s.tolls = Math.min(SCENARIO.bell.need, s.tolls + n);
         this.emit({ e: 'toll', total: s.tolls, n });
-        if (s.tolls >= SCENARIO.bell.need) { s.stats.xp += SCENARIO.xp.win; this.end('victoria'); }
+        if (s.tolls >= SCENARIO.bell.need) { this.story('final'); break; }
+        if (s.tolls >= SCENARIO.unbind.at && s.tolls - n < SCENARIO.unbind.at) { this.emit({ e: 'unbind' }); this.apply(SCENARIO.unbind.effects); }
         break;
       case 'choice': {
         const ch = encounterById(source.enc).choices[source.i]!;
@@ -344,15 +346,22 @@ class Run {
   // ---------- actos ----------
   checkAct() {
     const s = this.s;
-    if (s.over || s.act !== 2) return;
+    if (s.over || s.pending || s.act !== 2) return;
     if (SCENARIO.lamps.at.every((l) => (s.lamps[l] ?? 0) >= SCENARIO.lamps.need)) this.advance(3);
   }
   advance(act: 2 | 3) {
     this.s.act = act; this.s.stats.xp += SCENARIO.xp.act;
     this.emit({ e: 'act', act });
-    // Cada acto deja tras de sí algo que ya estaba ahí.
     if (act === 2) this.spawn('zancuda', 'lecho');
-    else this.spawn('doblador', 'socavon');
+    else this.foretell();
+    this.story(act === 2 ? 'acto2' : 'acto3');
+  }
+  /** La historia pregunta y espera la decisión. */
+  story(id: keyof typeof STORIES) { this.s.pending = { kind: 'encounter', id }; this.emit({ e: 'encounter', id }); }
+  /** El Oyente anuncia su próxima noche. Nunca repite. */
+  foretell() {
+    this.s.omen = this.pick(OMENS.filter((o) => o !== this.s.omen));
+    this.emit({ e: 'omen', omen: this.s.omen });
   }
 
   // ---------- noche ----------
@@ -388,7 +397,8 @@ class Run {
     this.hush();
     if (s.act === 3) this.pulse();
     if (s.over) return;
-    if (this.here().length) this.finishNight();
+    // Junto a la campana no hay lugar para nada más.
+    if (this.here().length || (s.act === 3 && this.hero.loc === SCENARIO.bell.at)) this.finishNight();
     else this.encounter();
   }
   goalFor(c: Creature): LocId | null {
@@ -403,15 +413,20 @@ class Run {
     }
     return best;
   }
+  /** El Oyente cumple lo que anunció. */
   pulse() {
-    this.emit({ e: 'pulse' });
-    this.luc(this.hero.loc === SCENARIO.bell.at ? -1 : 0);
-    if (!this.s.over && this.s.round % 2 === 0) this.spawn('salobre', SCENARIO.bell.at);
+    const omen = this.s.omen!, o = SCENARIO.omens[omen];
+    this.emit({ e: 'pulse', omen });
+    this.apply(o.always ?? []);
+    if (this.hero.loc === SCENARIO.bell.at) this.apply(o.here ?? []);
   }
   encounter() {
     const loc = this.hero.loc;
     let deck = this.s.encDecks[loc] ?? [];
-    if (!deck.length) deck = this.shuffle(ENCOUNTERS.filter((e) => e.loc === loc).map((e) => e.id));
+    if (!deck.length) deck = this.shuffle(ENCOUNTERS.filter((e) => e.loc === loc && !e.hero).map((e) => e.id));
+    // El encuentro propio del investigador es siempre el primero en su lugar.
+    const own = ENCOUNTERS.find((e) => e.loc === loc && e.hero === this.hero.id);
+    if (own && !this.s.encDecks[loc]) deck.unshift(own.id);
     const id = deck[0]!;
     this.s.encDecks[loc] = deck.slice(1);
     this.s.pending = { kind: 'encounter', id };
@@ -454,6 +469,7 @@ class Run {
     }
     this.coins(1);
     this.draw(1);
+    if (s.act === 3 && !s.over) this.foretell();
   }
 
   /** Mano inicial. Las debilidades esperan en el mazo. */
@@ -487,6 +503,13 @@ class Run {
         const id = (s.pending as { id: string }).id;
         const ch = encounterById(id).choices[a.i]!;
         s.pending = null;
+        if (ch.flag) s.flags.push(ch.flag);
+        if (id in STORIES) {
+          this.emit({ e: 'story', text: ch.winText });
+          this.apply(ch.win);
+          if (id === 'final') { s.stats.xp += SCENARIO.xp.win; this.end('victoria'); }
+          break;
+        }
         if (ch.cost) this.eco(-ch.cost);
         if (ch.test) this.roll(ch.test, { t: 'choice', enc: id, i: a.i });
         else {
@@ -553,6 +576,7 @@ class Run {
         this.emit({ e: 'shed', id: p.id });
         break;
       }
+      case 'flee': this.end('huida'); break;
       case 'draw': this.spend(); this.draw(1); break;
       case 'coin': this.spend(); this.coins(1); break;
       case 'redraw': s.canRedraw = false; this.hero.deck.push(...this.hero.hand); this.hero.hand = []; this.openingHand(); this.emit({ e: 'redraw' }); break;
@@ -636,6 +660,7 @@ export function isLegal(s: GameState, a: Action): boolean {
     return !!ch && (ch.cost ?? 0) <= s.hero.ecos;
   }
   if (a.a === 'end') return true;
+  if (a.a === 'flee') return !engagedWith(s).length;
   if (a.a === 'redraw') return s.canRedraw;
   if (a.a === 'play') return a.i in s.hero.hand && canPlay(s, s.hero.hand[a.i]!);
   if (a.a === 'use') { const p = s.hero.play.find((x) => x.id === a.card), c = CARDS[a.card]; return !!p && !!c.use && p.uses > 0 && (!c.aim || !!a.at); }
@@ -655,7 +680,7 @@ export function isLegal(s: GameState, a: Action): boolean {
   }
 }
 
-/** Todas las acciones posibles ahora mismo. La usan la interfaz y el simulador. */
+/** Todas las acciones de juego posibles ahora mismo; retirarse queda fuera. La usa el simulador. */
 export function legalActions(s: GameState): Action[] {
   const all: Action[] = [
     { a: 'accept' }, { a: 'cast' }, { a: 'insist' }, { a: 'choose', i: 0 }, { a: 'choose', i: 1 },
@@ -686,7 +711,7 @@ export function newGame(heroId: HeroId, difficulty: Difficulty, seed: number, ba
   const def = HEROES[heroId];
   const cfg = SCENARIO.difficulty[difficulty];
   const s: GameState = {
-    v: 4, bag: [...BAGS[difficulty]], rng: seed | 0, difficulty, round: 1, actions: SCENARIO.actionsPerRound,
+    v: 5, flags: [], omen: null, bag: [...BAGS[difficulty]], rng: seed | 0, difficulty, round: 1, actions: SCENARIO.actionsPerRound,
     tide: 0, tideMax: cfg.tideMax, stage: 0, act: 1, lamps: {}, tolls: 0,
     hero: { id: heroId, hp: def.hp - (bag.scarHp ?? 0), luc: def.luc - (bag.scarLuc ?? 0), loc: SCENARIO.start, play: [], hand: [], deck: [...(bag.deck ?? DECKS[heroId].cards), DECKS[heroId].weakness], discard: [], coins: SCENARIO.startCoins, boost: 0, ecos: 0, freeReroll: true },
     creatures: [], nextUid: 1, noise: {},

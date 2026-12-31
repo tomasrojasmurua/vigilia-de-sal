@@ -1,13 +1,15 @@
-import type { CardId, GameState, HeroId } from './types.ts';
+import type { CardId, Flag, GameState, HeroId } from './types.ts';
 import { CARDS, DECKS, improvedOf, poolOf } from '../content/cards.ts';
 
 /** Lo que cada investigador conserva entre noches: experiencia, cicatrices y su mazo. */
-export interface Page { xp: number; nights: number; wins: number; scarHp: number; scarLuc: number; deck: CardId[] }
+export interface Page { xp: number; nights: number; wins: number; scarHp: number; scarLuc: number; deck: CardId[];
+  /** Decisiones de la última noche ganada. La siguiente historia parte de aquí. */
+  log: Flag[] }
 export type Diary = Partial<Record<HeroId, Page>>;
 export const DECK_SIZE = 20;
 const MAX_COPIES = 2, MAX_SCARS = 3;
 
-export const freshPage = (h: HeroId): Page => ({ xp: 0, nights: 0, wins: 0, scarHp: 0, scarLuc: 0, deck: [...DECKS[h].cards] });
+export const freshPage = (h: HeroId): Page => ({ xp: 0, nights: 0, wins: 0, scarHp: 0, scarLuc: 0, deck: [...DECKS[h].cards], log: [] });
 const root = (id: CardId) => CARDS[id].base ?? id;
 export function validDeck(h: HeroId, deck: unknown): deck is CardId[] {
   if (!Array.isArray(deck) || deck.length !== DECK_SIZE) return false;
@@ -24,7 +26,7 @@ export function settle(p: Page, s: GameState): Page {
   const n = { ...p, xp: p.xp + s.stats.xp, nights: p.nights + 1 };
   if (s.over === 'cuerpo') n.scarHp = Math.min(MAX_SCARS, n.scarHp + 1);
   if (s.over === 'mente') n.scarLuc = Math.min(MAX_SCARS, n.scarLuc + 1);
-  if (s.over === 'victoria') { n.wins++; if (n.scarHp >= n.scarLuc) n.scarHp = Math.max(0, n.scarHp - 1); else n.scarLuc--; }
+  if (s.over === 'victoria') { n.wins++; n.log = [...s.flags]; if (n.scarHp >= n.scarLuc) n.scarHp = Math.max(0, n.scarHp - 1); else n.scarLuc--; }
   return n;
 }
 /** Mejora disponible para una carta del mazo. */

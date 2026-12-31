@@ -7,19 +7,23 @@ const p = await b.newPage({ viewport: which === 'lleno' ? { width: 740, height: 
 p.on('console', (m) => m.type() === 'error' && console.log('CONSOLA', m.text().slice(0, 600))); p.on('pageerror', (e) => console.log('ERROR', e.stack?.slice(0, 500)));
 await p.goto('http://localhost:5199/'); await p.getByText('Comenzar').waitFor({ timeout: 40000 });
 await p.evaluate(async (which) => {
-  const g = window.game, E = await import('/src/core/engine.ts'); g.prefs.hints = ['mover', 'investigar', 'insistir', 'ruido', 'llega', 'noche', 'sigue', 'provoca', 'fin', 'acto1', 'mano', 'reforzar', 'debilidad', 'acto2', 'acto3'];
+  const g = window.game, E = await import('/src/core/engine.ts'); g.prefs.hints = ['mover', 'investigar', 'insistir', 'ruido', 'llega', 'noche', 'bolsa', 'sigue', 'provoca', 'fin', 'acto1', 'mano', 'reforzar', 'debilidad', 'acto2', 'acto3'];
   Object.defineProperty(g.stage.tw, 'rate', { get: () => 12, set: () => {} }); g.stage.adapt = () => {};
   const s = E.newGame('bautista', 'vigilia', 5);
-  Object.assign(s, { act: 3, tide: 11, tolls: 3, lamps: { faro: 2, capilla: 2, socavon: 2 }, actions: 2, creatures: [{ uid: 1, type: 'doblador', loc: 'salar', hp: 3, stun: 0 }, { uid: 2, type: 'velo', loc: 'salar', hp: 1, stun: 0 }], stage: 2 });
+  Object.assign(s, { act: 3, tide: 11, tolls: 3, lamps: { faro: 2, capilla: 2, socavon: 2 }, actions: 2, creatures: [{ uid: 1, type: 'doblador', loc: 'salar', hp: 3, stun: 0 }, { uid: 2, type: 'velo', loc: 'salar', hp: 1, stun: 0 }], stage: 2, omen: 'grito' });
   Object.assign(s.hero, { loc: 'salar', hp: 5, luc: 2, ecos: 3, coins: 4, hand: ['nooigo', 'martillo', 'vendas', 'reloj', 'tirosal', 'caracola'], play: [{ id: 'caja', uses: 2, hp: 0, luc: 0 }, { id: 'perro', uses: 0, hp: 2, luc: 1 }, { id: 'insomnio', uses: 0, hp: 0, luc: 0 }] });
   if (which === 'test') s.pending = { kind: 'test', stone: 'campana', insisted: false, skill: 4, added: 0, committed: [], test: { attr: 'temple', diff: 3 }, source: { t: 'toll' }, freeRerolls: 0 };
+  // Un lugar tranquilo: node dev/ui.mjs faro
+  if (which in s.ecosAt) Object.assign(s, { act: 1, omen: null, tide: 3, stage: 0, lamps: {}, creatures: [{ uid: 1, type: 'salobre', loc: which, hp: 2, stun: 0 }] }, void (s.hero.loc = which));
+  if (which === 'historia') s.pending = { kind: 'encounter', id: 'acto3' };
   if (which === 'prep') s.pending = { kind: 'test', stone: null, insisted: false, skill: 0, added: 1, committed: [], test: { attr: 'temple', diff: 3 }, source: { t: 'tide', id: 'coro' }, freeRerolls: 0 };
-  if (which === 'lleno') { s.act = 2; s.lamps = {}; s.hero.loc = 'capilla'; s.creatures.forEach((c) => { c.loc = 'capilla'; }); s.hero.hand = ['nooigo', 'martillo', 'vendas', 'reloj', 'pulso', 'fe', 'instinto', 'oido']; }
+  if (which === 'lleno') { s.act = 2; s.lamps = {}; s.hero.loc = 'capilla'; s.omen = null; s.creatures.forEach((c) => { c.loc = 'capilla'; }); s.hero.hand = ['nooigo', 'martillo', 'vendas', 'reloj', 'pulso', 'fe', 'instinto', 'oido']; }
   if (which === 'hondo' || which === 'ancla' || which === 'm2') s.pending = { kind: 'test', stone: which, insisted: false, skill: 4, added: 0, committed: [], test: { attr: 'temple', diff: 6 }, source: { t: 'toll' }, freeRerolls: 0 };
   if (which === 'bolsa') setTimeout(() => g.hud.showBag(), 300);
-  if (which === 'fin') { s.stats.xp = 4; s.over = 'victoria'; }
+  if (which === 'fin') { s.flags = ['aviso', 'luz', 'badajo']; s.stats.xp = 4; s.over = 'victoria'; }
   await g.begin(s, false); g.stage.rig.snap();
   if (which === 'marea') void g.hud.read('Patas en la niebla', 'Algo muy alto cruza la vía sin tocarla.', 'tidecard', 'Vigor 2 o pierdes 2 de cuerpo');
+  if (which === 'menu') { s.creatures = []; }
   if (which === 'menu') document.querySelector('[aria-label="Menú"]').click();
   if (which === 'ayuda') g.screens.help(() => {});
   if (which === 'item') document.querySelector('[aria-label="Caja de música"]').click();
@@ -32,4 +36,4 @@ await p.evaluate(async (which) => {
 if (['mazo', 'mejora', 'cambio'].includes(which)) { await p.waitForTimeout(600); await p.getByText('Mazo', { exact: true }).click(); }
 if (['mejora', 'cambio'].includes(which)) await p.getByText('Farol de carburo').click();
 if (which === 'cambio') await p.getByText('Cambiar por otra').click();
-await p.waitForTimeout(1500); await p.screenshot({ path: `.shots/ui-${which}.png` }); await b.close();
+await p.waitForTimeout(1500); console.log(which, JSON.stringify(await p.evaluate(() => window.game.stage.stats()))); await p.screenshot({ path: `.shots/ui-${which}.png` }); await b.close();

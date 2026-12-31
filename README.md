@@ -17,6 +17,8 @@ Cada investigador tiene un mazo de 20 cartas y dos debilidades. Los **apoyos** s
 - **Pruebas:** sacas una piedra de la bolsa, se suma a tu valor y debes igualar la dificultad. Antes puedes comprometer cartas con el símbolo de la prueba; cada símbolo suma 1. La bolsa cambia durante la noche: cada luz echa una piedra buena y cada etapa de la marea, una mala.
 - **Criaturas:** la que está en tu lugar te traba. Todo lo que no sea atacar o zafarte te cuesta un golpe, y si te vas te sigue.
 - **Marea:** sube cada noche y cambia el pueblo al cruzar dos marcas. Cada noche trae una carta: criaturas, sucesos del pueblo o adversidades que hay que superar.
+- **Acto final:** el Oyente anuncia de día lo que hará de noche, y cambia cuando la campana va por la mitad.
+- **Decisiones:** la historia pregunta tres veces. Cambian el final y quedan guardadas para el siguiente escenario.
 - **Entre partidas:** la experiencia mejora cartas, el mazo se puede cambiar, y caer deja cicatrices. Se guarda en el navegador (`src/core/diary.ts`).
 
 ## Desarrollo

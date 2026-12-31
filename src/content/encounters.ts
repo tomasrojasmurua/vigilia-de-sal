@@ -1,6 +1,6 @@
 import type { Encounter } from '../core/types.ts';
 
-/** Tres encuentros por lugar. Frases cortas: se leen de un vistazo en el teléfono. */
+/** Cuatro encuentros por lugar, y uno propio de cada investigador. Frases cortas: se leen de un vistazo en el teléfono. */
 export const ENCOUNTERS: Encounter[] = [
   { id: 'faro1', loc: 'faro', text: 'La lente gira sola. En cada vuelta ilumina a la misma persona, un poco más cerca.', choices: [
     { label: 'Detener la lente', test: { attr: 'vigor', diff: 2 }, win: [{ k: 'eco', n: 1 }], winText: 'El bronce cede. Entre los engranajes hay un eco atrapado.', fail: [{ k: 'hp', n: -1 }], failText: 'El engranaje muerde primero.' },
@@ -91,4 +91,45 @@ export const ENCOUNTERS: Encounter[] = [
   { id: 'salar3', loc: 'salar', text: 'Un piano vertical, medio hundido en la sal.', choices: [
     { label: 'Tocar una nota', win: [{ k: 'noise', n: 2 }, { k: 'eco', n: 1 }], winText: 'La nota no termina. Baja.' },
     { label: 'Cerrar la tapa', test: { attr: 'temple', diff: 2 }, win: [{ k: 'luc', n: 1 }], winText: 'Alguien, adentro, agradece.', fail: [{ k: 'hp', n: -1 }], failText: 'La tapa se cierra antes, sobre tus dedos.' } ] },
+
+  { id: 'faro4', loc: 'faro', text: 'Un barco hace señales desde donde había mar. Pide permiso para entrar.', choices: [
+    { label: 'Negarlo con el haz', test: { attr: 'ingenio', diff: 2 }, win: [{ k: 'tide', n: -1 }], winText: 'La luz del barco parpadea y se va, ofendida.', fail: [{ k: 'noise', n: 2, at: 'muelle' }], failText: 'Entendió que sí. Oyes cadenas en el muelle.' },
+    { label: 'Fingir que no lo viste', win: [{ k: 'coins', n: 1 }], winText: 'Buscas qué hacer con las manos. En el cajón hay una ficha.' } ] },
+  { id: 'lecho4', loc: 'lecho', text: 'Una puerta de casa, de pie sobre el fango. Tiene correspondencia bajo el umbral.', choices: [
+    { label: 'Abrir la puerta', test: { attr: 'temple', diff: 3 }, win: [{ k: 'eco', n: 2 }], winText: 'Del otro lado hay más lecho, y una voz que se había perdido.', fail: [{ k: 'luc', n: -1 }], failText: 'Del otro lado está tu casa. Cierras.' },
+    { label: 'Llevarte las cartas', win: [{ k: 'draw', n: 1 }, { k: 'noise', n: 1 }], winText: 'Detrás de ti, la puerta golpea una vez.' } ] },
+  { id: 'muelle4', loc: 'muelle', text: 'Una fila de baldes llenos. Es agua de mar. La única que queda.', choices: [
+    { label: 'Volcarlos al lecho', test: { attr: 'vigor', diff: 3 }, win: [{ k: 'tide', n: -1 }, { k: 'coins', n: 1 }], winText: 'El fango bebe y se calma. En el último balde brillaba algo.', fail: [{ k: 'hp', n: -1 }], failText: 'Pesan como si estuvieran llenos de gente.' },
+    { label: 'Mirarse en uno', win: [{ k: 'eco', n: 1 }, { k: 'luc', n: -1 }], winText: 'Tu reflejo termina una frase que no empezaste.' } ] },
+  { id: 'pulperia4', loc: 'pulperia', text: 'El libro de fiados tiene una página con tu nombre. La deuda sube mientras lees.', choices: [
+    { label: 'Corregir la suma', test: { attr: 'ingenio', diff: 2 }, win: [{ k: 'coins', n: 3 }], winText: 'Había un error a tu favor. Cobras.', fail: [{ k: 'coins', n: -2 }], failText: 'Había un error a tu favor. Ya no.' },
+    { label: 'Quemar la página', win: [{ k: 'luc', n: 1 }, { k: 'noise', n: 1 }], winText: 'Arde con un quejido de contador.' } ] },
+  { id: 'capilla4', loc: 'capilla', text: 'Doce velas encendidas. Alguien reservó la última fila para ti.', choices: [
+    { label: 'Sentarte un momento', win: [{ k: 'luc', n: 2 }, { k: 'tide', n: 1 }], winText: 'Descansas. Cuando abres los ojos, las velas están a la mitad.' },
+    { label: 'Llevarte las velas', test: { attr: 'ingenio', diff: 2 }, win: [{ k: 'draw', n: 2 }], winText: 'Nadie las cuenta. Sirven.', fail: [{ k: 'luc', n: -1 }], failText: 'Se apagan juntas, con un soplo cerca de tu oreja.' } ] },
+  { id: 'estacion4', loc: 'estacion', text: 'El reloj del andén marca las horas hacia atrás. Funciona perfecto.', choices: [
+    { label: 'Poner el tuyo a la par', test: { attr: 'temple', diff: 3 }, win: [{ k: 'actions', n: 2 }], winText: 'Durante un rato, el día te devuelve lo que gastaste.', fail: [{ k: 'actions', n: -1 }], failText: 'Olvidas algo que ibas a hacer. Ya lo habías hecho.' },
+    { label: 'Pararlo de un golpe', win: [{ k: 'noise', n: 2 }, { k: 'coins', n: 2 }], winText: 'De la caja caen fichas de pasajeros que nunca subieron.' } ] },
+  { id: 'obs4', loc: 'observatorio', text: 'Las notas del astrónomo terminan a mitad de palabra. La tinta sigue húmeda.', choices: [
+    { label: 'Terminar la palabra', test: { attr: 'ingenio', diff: 3 }, win: [{ k: 'eco', n: 1 }, { k: 'draw', n: 1 }], winText: 'Era «escuchar». Lo demás se escribe solo.', fail: [{ k: 'luc', n: -1 }], failText: 'Era tu apellido.' },
+    { label: 'Guardar las notas', win: [{ k: 'draw', n: 1 }], winText: 'Las lees luego, con más luz.' } ] },
+  { id: 'soc4', loc: 'socavon', text: 'Una jaula de canario, abierta. El pájaro canta desde más abajo.', choices: [
+    { label: 'Silbarle', test: { attr: 'temple', diff: 2 }, win: [{ k: 'luc', n: 2 }], winText: 'Sube, se posa en tu hombro y se duerme.', fail: [{ k: 'noise', n: 2 }], failText: 'Contesta. Contestan muchos.' },
+    { label: 'Seguir el canto', win: [{ k: 'eco', n: 1 }, { k: 'hp', n: -1 }], winText: 'No había pájaro. Había un eco, y un techo bajo.' } ] },
+  { id: 'salar4', loc: 'salar', text: 'Una mesa larga puesta para muchos. En cada plato, un puñado de sal.', choices: [
+    { label: 'Leer los nombres', test: { attr: 'ingenio', diff: 3 }, win: [{ k: 'eco', n: 2 }], winText: 'Es la lista de quienes contestaron. Falta gente. Bien.', fail: [{ k: 'luc', n: -1 }], failText: 'La silla con tu nombre está corrida, lista.' },
+    { label: 'Tirar del mantel', win: [{ k: 'noise', n: 2 }, { k: 'luc', n: 1 }], winText: 'El estrépito es horrible. También es un alivio.' } ] },
+
+  { id: 'p-ines', loc: 'faro', hero: 'ines', text: 'La lámpara vieja, la que dejaste apagarse aquella noche, está encendida sobre la mesa.', choices: [
+    { label: 'Pedir perdón a los del barco', test: { attr: 'temple', diff: 3 }, win: [{ k: 'bag', stone: 'mas' }, { k: 'luc', n: 1 }], winText: 'Nadie contesta. Es la primera noche en que eso te basta.', fail: [{ k: 'luc', n: -2 }], failText: 'Contestan. Son once, y cada uno dice su nombre.' },
+    { label: 'Usar su aceite', win: [{ k: 'coins', n: 3 }], winText: 'La luz es luz. Llenas tu farol sin mirar la llama.' } ] },
+  { id: 'p-mateo', loc: 'socavon', hero: 'mateo', text: 'Tu cuadrilla está sentada en la galería que se cerró hace nueve años. Te guardaron el puesto.', choices: [
+    { label: 'Contarles cómo sigue todo', test: { attr: 'vigor', diff: 4 }, win: [{ k: 'bag', stone: 'mas' }, { k: 'hp', n: 2 }], winText: 'Se ríen de lo de siempre. Luego se levantan y despejan el paso.', fail: [{ k: 'hp', n: -2 }], failText: 'La voz se te quiebra, y con ella un puntal.' },
+    { label: 'Dejarles tu tabaco', win: [{ k: 'draw', n: 2 }], winText: 'A cambio te dan las herramientas que ya no usan.' } ] },
+  { id: 'p-elvira', loc: 'observatorio', hero: 'elvira', text: 'En el gramófono gira tu propia grabación del silencio. Al minuto doce, alguien respira.', choices: [
+    { label: 'Escuchar hasta el final', test: { attr: 'ingenio', diff: 4 }, win: [{ k: 'bag', stone: 'mas' }, { k: 'eco', n: 1 }], winText: 'Era tu respiración. La mediste sin saberlo. Ahora sabes cuál no es la tuya.', fail: [{ k: 'luc', n: -2 }], failText: 'Al final dice tu nombre y la fecha de hoy.' },
+    { label: 'Rayar el disco', win: [{ k: 'hush' }, { k: 'coins', n: 1 }], winText: 'Un salto, otro salto, y nada. Nada de verdad.' } ] },
+  { id: 'p-bautista', loc: 'capilla', hero: 'bautista', text: 'La campana que te dejó sordo está en el suelo, intacta. Vibra. Lo sientes en los dientes.', choices: [
+    { label: 'Apoyar las dos manos', test: { attr: 'temple', diff: 4 }, win: [{ k: 'bag', stone: 'mas' }, { k: 'luc', n: 1 }], winText: 'Se aquieta como un animal que te reconoce.', fail: [{ k: 'hp', n: -2 }], failText: 'El golpe te sienta en el suelo. No lo oyes, pero todos sí.' },
+    { label: 'Desarmarla', win: [{ k: 'coins', n: 2 }, { k: 'draw', n: 1 }], winText: 'El bronce sirve para otra cosa. Siempre sirvió para otra cosa.' } ] },
 ];

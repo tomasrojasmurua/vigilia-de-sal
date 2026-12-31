@@ -49,8 +49,14 @@ export interface Choice {
   winText: string;
   fail?: Effect[];
   failText?: string;
+  /** Lo que la historia recordará de esta decisión. */
+  flag?: Flag;
 }
-export interface Encounter { id: string; loc: LocId; text: string; choices: Choice[] }
+/** Decisiones que cambian el final y pasan a la siguiente noche. */
+export type Flag = 'aviso' | 'secreto' | 'luz' | 'oscuras' | 'rota' | 'badajo';
+export type OmenId = 'grito' | 'hundir' | 'llamar' | 'escuchar';
+/** Encuentro de un lugar o, con `title`, un momento de la historia. `hero` lo reserva para un investigador. */
+export interface Encounter { id: string; loc?: LocId; title?: string; hero?: HeroId; text: string; choices: Choice[] }
 
 export interface HeroDef {
   id: HeroId; name: string; role: string; hp: number; luc: number;
@@ -131,10 +137,13 @@ export type Pending =
 export interface Hero {
   id: HeroId; hp: number; luc: number; loc: LocId; play: InPlay[]; hand: CardId[]; deck: CardId[]; discard: CardId[]; coins: number; boost: number; ecos: number; freeReroll: boolean;
 }
-export type Outcome = 'victoria' | 'cuerpo' | 'mente' | 'marea';
+export type Outcome = 'victoria' | 'cuerpo' | 'mente' | 'marea' | 'huida';
 
 export interface GameState {
-  v: 4;
+  v: 5;
+  flags: Flag[];
+  /** Lo que el Oyente hará esta noche; se anuncia con una ronda de anticipación. */
+  omen: OmenId | null;
   rng: number;
   difficulty: Difficulty;
   round: number;
@@ -166,6 +175,8 @@ export type Action =
   | { a: 'search' } | { a: 'special' } | { a: 'objective' } | { a: 'end' }
   | { a: 'attack' | 'evade'; uid: number }
   | { a: 'play'; i: number } | { a: 'use'; card: CardId; at?: LocId } | { a: 'commit'; i: number }
+  /** Abandonar la noche sin caer. */
+  | { a: 'flee' }
   | { a: 'draw' } | { a: 'coin' } | { a: 'redraw' } | { a: 'shed'; card: CardId }
   | { a: 'choose'; i: number }
   | { a: 'cast' } | { a: 'insist' } | { a: 'accept' };
@@ -199,5 +210,5 @@ export type GameEvent =
   | { e: 'act'; act: 1 | 2 | 3 }
   | { e: 'lamp'; at: LocId; progress: number; lit: boolean }
   | { e: 'toll'; total: number; n: number }
-  | { e: 'pulse' }
+  | { e: 'pulse'; omen: OmenId } | { e: 'omen'; omen: OmenId } | { e: 'unbind' }
   | { e: 'over'; outcome: Outcome };

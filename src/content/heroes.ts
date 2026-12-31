@@ -8,7 +8,7 @@ export const HEROES: Record<HeroId, HeroDef> = {
     line: 'Treinta años cuidando una luz. Esta noche no la apaga nadie.',
   },
   mateo: {
-    id: 'mateo', name: 'Mateo Huanca', role: 'Calichero', hp: 9, luc: 8,
+    id: 'mateo', name: 'Mateo Huanca', role: 'Calichero', hp: 9, luc: 9,
     attrs: { vigor: 5, ingenio: 2, temple: 3 },
     power: 'Sus golpes certeros hacen 1 daño más.', anchor: { text: 'consigues 2 fichas', effects: [{ k: 'coins', n: 2 }] },
     line: 'Conoce el salar por dentro. Sabe cuándo la tierra miente.',

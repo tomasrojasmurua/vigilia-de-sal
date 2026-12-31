@@ -2,7 +2,7 @@ import type { CardId, Difficulty, GameState, HeroId, Outcome } from '../core/typ
 import { HEROES, HERO_IDS } from '../content/heroes.ts';
 import { DECK_SIZE, swap, swapsFor, upgrade, upgradeFor, type Page } from '../core/diary.ts';
 import { CARDS, DECKS } from '../content/cards.ts';
-import { SCENARIO } from '../content/scenario.ts';
+import { epilogue } from '../content/scenario.ts';
 import type { Quality } from '../render/stage.ts';
 import { cardFace } from './card.ts';
 import { button, el } from './dom.ts';
@@ -60,10 +60,12 @@ export class Screens {
     };
     list(); this.root.append(e);
   }
-  menu(o: { muted: boolean; quality: Quality; onMute: () => boolean; onQuality: (q: Quality) => void; onHelp: () => void; onQuit: () => void; onClose: () => void }) {
+  menu(o: { muted: boolean; quality: Quality; onMute: () => boolean; onQuality: (q: Quality) => void; onHelp: () => void; onFlee: (() => void) | null; onQuit: () => void; onClose: () => void }) {
     const snd = button('big', o.muted ? 'Sonido: no' : 'Sonido: sí', () => { snd.textContent = o.onMute() ? 'Sonido: no' : 'Sonido: sí'; });
     const order: Quality[] = ['baja', 'media', 'alta'], next = order[(order.indexOf(o.quality) + 1) % 3]!;
-    const e = this.put('menu', [button('big gold', 'Seguir', o.onClose), button('big', 'Cómo se juega', o.onHelp), snd, button('big', `Gráficos: ${o.quality}`, () => o.onQuality(next)), button('big', 'Salir al inicio', o.onQuit)]);
+    // Retirarse termina la noche: pide un segundo toque.
+    const flee = o.onFlee ? button('big', 'Retirarse', () => { if (flee!.dataset.sure) o.onFlee!(); else { flee!.dataset.sure = '1'; flee!.textContent = 'Toca otra vez para retirarte'; flee!.classList.add('danger'); } }) : null;
+    const e = this.put('menu', [button('big gold', 'Seguir', o.onClose), button('big', 'Cómo se juega', o.onHelp), snd, button('big', `Gráficos: ${o.quality}`, () => o.onQuality(next)), flee, button('big', 'Guardar y salir', o.onQuit)]);
     e.addEventListener('click', (ev) => { if (ev.target === e) o.onClose(); });
   }
   help(onClose: () => void) {
@@ -80,8 +82,8 @@ export class Screens {
     ]), button('big gold', 'Entendido', onClose)]);
   }
   end(outcome: Outcome, s: GameState, onAgain: () => void, onTitle: () => void) {
-    const t = SCENARIO.endings[outcome];
-    this.put(`end ${outcome === 'victoria' ? 'win' : ''}`, [el('h1', '', [t.title]), el('p', '', [t.text]), el('p', 'tally', [`Rondas ${s.round} · Criaturas deshechas ${s.stats.slain} · Insistencias ${s.stats.insisted}`]),
+    const t = epilogue(s);
+    this.put(`end ${outcome === 'victoria' ? 'win' : ''}`, [el('h1', '', [t.title]), ...t.lines.map((x) => el('p', '', [x])), el('p', 'tally', [`Rondas ${s.round} · Criaturas deshechas ${s.stats.slain} · Insistencias ${s.stats.insisted}`]),
       el('div', 'gain', [el('span', '', [`+${s.stats.xp} de experiencia`]), outcome === 'cuerpo' || outcome === 'mente' ? el('span', 'scars', [`Cicatriz de ${outcome === 'cuerpo' ? 'cuerpo' : 'lucidez'}`]) : '']),
       el('div', 'row', [button('big gold', 'Otra noche', onAgain), button('big', 'Inicio', onTitle)])]);
   }

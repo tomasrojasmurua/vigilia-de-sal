@@ -16,6 +16,8 @@ export class Director {
   private noise: Partial<Record<LocId, number>> = {};
   private here: LocId = 'pulperia';
   private away = false;
+  /** El primer anuncio del Oyente se lee entero; los demás pasan de largo. */
+  private warned = false;
 
   constructor(private readonly stage: Stage, private readonly audio: Audio, private readonly hud: Hud, private readonly hint: (id: string, text: string) => void) {}
 
@@ -124,6 +126,8 @@ export class Director {
       }
       case 'lamp': if (e.lit) { audio.lamp(); this.stage.focus(e.at, { dist: 15, lag: 2 }); this.away = true; await stage.lightLamp(e.at); await tw.wait(0.5); } else { audio.echo(); const [x, y, z] = stage.world.nodes[e.at]; const p = stage.hero!.fig.mesh.position.clone().set(x, y + 1.4, z - 0.8); stage.sparks.burst(p, 0xffb060, 40, 1.6, 2); await tw.wait(0.4); } break;
       case 'toll': audio.toll(); stage.rig.shake(0.14); await stage.listenerHurt(); break;
+      case 'omen': { const [x, , z] = stage.world.listener; stage.rig.look(x, 2.4, z + 2, { dist: 18, pitch: 0.24, lag: 2.4 }); this.away = true; audio.voice('oyente'); if (this.warned) { hud.say(`${SCENARIO.omens[e.omen].text}.`); await tw.wait(1.1); } else { this.warned = true; await hud.read('El Oyente', `${SCENARIO.omens[e.omen].text}.`, 'tidecard'); } break; }
+      case 'unbind': { const u = SCENARIO.unbind, [x, , z] = stage.world.listener; stage.rig.look(x, 2.8, z + 1, { dist: 14, pitch: 0.16, lag: 1.8 }); this.away = true; audio.voice('oyente'); stage.dread = 1; stage.rig.shake(0.4); await stage.listenerPulse(); await hud.read(u.title, u.text, 'act'); this.home(); break; }
       case 'pulse': { const [x, , z] = stage.world.listener; stage.rig.look(x, 2.2, z + 2, { dist: 17, pitch: 0.26, lag: 2.6 }); this.away = true; audio.voice('oyente'); await stage.listenerPulse(); this.home(); break; }
       case 'dawn': if (this.away) this.home(); audio.card(); await tw.wait(0.2); break;
       case 'over': {

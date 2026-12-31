@@ -5,7 +5,7 @@ import { ENCOUNTERS } from '../src/content/encounters.ts';
 import { HEROES, HERO_IDS } from '../src/content/heroes.ts';
 import { CARDS, DECKS } from '../src/content/cards.ts';
 import { DECK_SIZE, freshPage, pageOf, settle, swap, swapsFor, upgrade } from '../src/core/diary.ts';
-import { SCENARIO } from '../src/content/scenario.ts';
+import { epilogue, SCENARIO } from '../src/content/scenario.ts';
 import { LOCATIONS, LOC_IDS } from '../src/content/locations.ts';
 import type { GameState } from '../src/core/types.ts';
 import { play } from '../tools/bot.ts';
@@ -19,8 +19,9 @@ describe('contenido', () => {
       for (const m of LOC_IDS) expect(route(l, m)).toBeDefined();
     }
   });
-  it('cada lugar tiene tres encuentros, y toda prueba dice qué pasa al fallar', () => {
-    for (const l of LOC_IDS) expect(ENCOUNTERS.filter((e) => e.loc === l)).toHaveLength(3);
+  it('cada lugar tiene cuatro encuentros, y toda prueba dice qué pasa al fallar', () => {
+    for (const l of LOC_IDS) expect(ENCOUNTERS.filter((e) => e.loc === l && !e.hero)).toHaveLength(4);
+    for (const h of HERO_IDS) expect(ENCOUNTERS.filter((e) => e.hero === h)).toHaveLength(1);
     for (const e of ENCOUNTERS) for (const c of e.choices) if (c.test) expect(c.failText, e.id).toBeTruthy();
     expect(new Set(ENCOUNTERS.map((e) => e.id)).size).toBe(ENCOUNTERS.length);
   });
@@ -47,6 +48,7 @@ describe('motor', () => {
   });
   it('una criatura que llega no golpea hasta la noche siguiente', () => {
     const s = fresh({ creatures: [{ uid: 1, type: 'velo', loc: 'muelle', hp: 1, stun: 0 }] });
+    s.tideDeck = ['correo'];
     const a = dispatch(s, { a: 'end' });
     expect(a.events.some((e) => e.e === 'strike')).toBe(false);
     expect(a.state.creatures[0]!.loc).toBe('pulperia');
@@ -57,7 +59,8 @@ describe('motor', () => {
     s.hero = { ...s.hero, loc: 'observatorio', ecos: 4 };
     const two = dispatch(s, { a: 'objective' }).state;
     expect([two.act, two.hero.ecos]).toEqual([2, 0]);
-    let cur: GameState = { ...two, actions: 99, creatures: [], lamps: { faro: 2, socavon: 2 }, hero: { ...two.hero, loc: 'capilla' } };
+    expect(two.pending).toEqual({ kind: 'encounter', id: 'acto2' });
+    let cur: GameState = { ...dispatch(two, { a: 'choose', i: 0 }).state, actions: 99, creatures: [], lamps: { faro: 2, socavon: 2 }, hero: { ...two.hero, loc: 'capilla', hand: [] } };
     for (let i = 0; i < 40 && cur.act === 2; i++) cur = dispatch(cur, cur.pending?.kind === 'test' ? { a: cur.pending.stone ? 'accept' : 'cast' } : { a: 'objective' }).state;
     expect(cur.act).toBe(3);
   });
@@ -234,5 +237,32 @@ describe('bolsa', () => {
   it('una etapa de la marea y una luz cambian la bolsa', () => {
     const s = fresh({ act: 2, bag: ['mas'], lamps: { capilla: 1 }, creatures: [] }); s.hero.loc = 'capilla'; s.hero.hand = [];
     expect(dispatch(s, { a: 'objective' }).state.bag).toEqual(['mas', 'mas']);
+  });
+});
+
+describe('acto final', () => {
+  const last = (patch: Partial<GameState> = {}) => { const s = fresh({ act: 3, omen: 'grito', creatures: [], bag: ['mas'], ...patch }); s.hero.loc = 'salar'; s.hero.hand = []; s.hero.play = []; return s; };
+  it('el Oyente cumple su anuncio solo con quien está en el Salar, y anuncia otro', () => {
+    const near = dispatch(last(), { a: 'end' }), s = last(); s.hero.loc = 'capilla';
+    expect(near.events.filter((e) => e.e === 'luc').map((e) => (e as { n: number }).n)).toContain(-2);
+    if (!near.state.pending) expect(near.state.omen).not.toBe('grito');
+    expect(dispatch(s, { a: 'end' }).events.some((e) => e.e === 'luc')).toBe(false);
+  });
+  it('callar la campana pregunta, y la respuesta queda en el diario', () => {
+    const s = dispatch(last({ tolls: SCENARIO.bell.need - 1 }), { a: 'objective' }).state;
+    expect([s.over, s.pending]).toEqual([null, { kind: 'encounter', id: 'final' }]);
+    const end = dispatch(s, { a: 'choose', i: 1 }).state;
+    expect(end.over).toBe('victoria');
+    expect(settle(freshPage('ines'), end).log).toContain('badajo');
+  });
+  it('todo desenlace tiene un final escrito', () => {
+    for (const over of ['victoria', 'cuerpo', 'mente', 'marea', 'huida'] as const) for (const flags of [[], ['aviso', 'badajo']] as GameState['flags'][]) {
+      const e = epilogue({ over, flags, act: 3 }); expect(e.title).toBeTruthy(); expect(e.lines.every(Boolean)).toBe(true);
+    }
+  });
+  it('retirarse conserva la experiencia y no deja cicatriz, pero no con criaturas encima', () => {
+    const s = dispatch(last(), { a: 'flee' }).state, p = settle(freshPage('ines'), s);
+    expect([s.over, p.scarHp + p.scarLuc]).toEqual(['huida', 0]);
+    expect(isLegal(last({ creatures: [{ uid: 1, type: 'salobre', loc: 'salar', hp: 2, stun: 0 }] }), { a: 'flee' })).toBe(false);
   });
 });

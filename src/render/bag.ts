@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { StoneId } from '../core/types.ts';
-import { STONES } from '../content/stones.ts';
+import { STONES, STONE_IDS } from '../content/stones.ts';
 import { ease, type Tweens } from './tween.ts';
 
 const GOOD: StoneId[] = ['mas', 'ancla', 'cero'];
@@ -31,7 +31,7 @@ export class BagTray {
   readonly cam = new THREE.PerspectiveCamera(26, 2, 0.1, 40);
   private readonly bag = new THREE.Group();
   private readonly sack: THREE.Mesh;
-  private readonly stone: THREE.Mesh;
+  private readonly stone: THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
   private readonly mats = new Map<StoneId, THREE.MeshStandardMaterial>();
   private readonly glow = new THREE.PointLight(0xffb060, 0, 9);
   visible = false;
@@ -60,12 +60,19 @@ export class BagTray {
       sp.setXYZ(i, x * k * 1.04, y * k * 0.94, zz * k); uv.setXY(i, 0.5 + x * 0.5, 0.5 + y * 0.5);
     }
     sg.computeVertexNormals();
-    this.stone = new THREE.Mesh(sg, this.material('cero')); this.stone.visible = false; this.scene.add(this.stone);
+    this.stone = new THREE.Mesh(sg); this.stone.visible = false; this.scene.add(this.stone);
   }
   private material(id: StoneId) {
     let m = this.mats.get(id);
     if (!m) { m = new THREE.MeshStandardMaterial({ map: face(id, false), ...(id === 'hondo' ? { emissiveMap: face(id, true), emissive: 0xffffff, emissiveIntensity: 1.7 } : {}), roughness: id === 'hondo' ? 0.25 : 0.5 }); this.mats.set(id, m); }
     return m;
+  }
+  /** Graba y sube todas las piedras durante la carga, para que la primera prueba no dé tirones. */
+  async prepare(r: THREE.WebGLRenderer) {
+    await document.fonts.load('700 118px Texturina', '−1').catch(() => {});
+    for (const id of STONE_IDS) { const m = this.material(id); r.initTexture(m.map!); if (m.emissiveMap) r.initTexture(m.emissiveMap); }
+    this.stone.visible = true; this.stone.material = this.material('hondo'); await r.compileAsync(this.scene, this.cam);
+    this.stone.material = this.material('cero'); await r.compileAsync(this.scene, this.cam); this.stone.visible = false;
   }
   /** La bolsa entra en escena y espera. */
   async open() {

@@ -136,7 +136,7 @@ export class Stage {
     const h = this.hero!;
     this.focus(to, { lag: 1.7 });
     h.loc = to;
-    await this.walk(h, pathBetween(this.world, from, to), 4.6, onStep);
+    await this.walk(h, pathBetween(this.world, from, to), 6.4, onStep);
   }
   private async walk(a: Actor, pts: THREE.Vector3[], speed: number, onStep?: () => void) {
     pts = [a.fig.mesh.position.clone(), ...pts.slice(1)];
@@ -168,13 +168,13 @@ export class Stage {
   }
   syncCreatures(list: readonly Creature[]) {
     for (const [uid, a] of this.creatures) if (!list.some((c) => c.uid === uid)) { this.drop(a); this.creatures.delete(uid); }
-    for (const c of list) { const a = this.creatures.get(c.uid) ?? this.addCreature(c.uid, c.type, c.loc); a.pose.stun = c.stun ? 1 : 0; }
+    for (const c of list) { const a = this.creatures.get(c.uid) ?? this.addCreature(c.uid, c.type, c.loc); if (a.loc !== c.loc) { a.loc = c.loc; a.slot = this.freeSlot(c.loc, c.uid); a.fig.mesh.position.copy(this.spot(c.loc, a.slot)); } a.pose.stun = c.stun ? 1 : 0; }
   }
   /** Surge del suelo, de la niebla o de la sal. */
   async emerge(uid: number) {
     const a = this.creatures.get(uid)!, m = a.fig.mesh, y = m.position.y, depth = a.kind === 'velo' ? -0.6 : a.kind === 'zancuda' ? 2 : 1.4;
     this.sparks.burst(m.position.clone().setY(y + 0.15), 0xbfe8dc, 45, 2.2);
-    await this.tw.run(1.15, (k) => { m.position.y = y - depth * (1 - k); a.mat.fx.uDissolve.value = Math.max(0, 0.95 * (1 - k * 1.1)); }, ease.out);
+    await this.tw.run(0.75, (k) => { m.position.y = y - depth * (1 - k); a.mat.fx.uDissolve.value = Math.max(0, 0.95 * (1 - k * 1.1)); }, ease.out);
     a.mat.fx.uDissolve.value = 0;
   }
   async creep(uid: number, path: LocId[], onStep: () => void) {
@@ -182,14 +182,14 @@ export class Stage {
     for (const to of path) {
       const from = a.loc!; a.loc = to; a.slot = this.freeSlot(to, uid);
       const pts = pathBetween(this.world, from, to).slice(1, -2); pts.push(this.spot(to, a.slot));
-      await this.walk(a, [a.fig.mesh.position, ...pts], a.kind === 'zancuda' ? 8 : 5, onStep);
+      await this.walk(a, [a.fig.mesh.position, ...pts], a.kind === 'zancuda' ? 11 : 7.5, onStep);
     }
   }
   async lunge(uid: number, onHit: () => void) {
     const a = this.creatures.get(uid)!, m = a.fig.mesh, from = m.position.clone(), h = this.hero!.fig.mesh.position, to = from.clone().lerp(h, 0.45);
     m.rotation.y = Math.atan2(h.x - from.x, h.z - from.z);
     let hit = false;
-    await this.tw.run(0.75, (k) => {
+    await this.tw.run(0.58, (k) => {
       const s = k < 0.35 ? -0.15 * (k / 0.35) : k < 0.5 ? (k - 0.35) / 0.15 : 1 - (k - 0.5) / 0.5;
       m.position.lerpVectors(from, to, s); a.pose.strike = Math.max(0, s);
       if (!hit && k > 0.48) { hit = true; onHit(); }
@@ -201,7 +201,7 @@ export class Stage {
     const h = this.hero!, c = this.creatures.get(uid); if (!c) return;
     const m = h.fig.mesh, from = m.position.clone(), t = c.fig.mesh.position, to = from.clone().lerp(t, 0.4); m.rotation.y = Math.atan2(t.x - from.x, t.z - from.z);
     let hit = false;
-    await this.tw.run(0.62, (k) => { const s = Math.sin(k * Math.PI); m.position.lerpVectors(from, to, s); h.pose.strike = k < 0.9 ? k / 0.9 : 0; if (!hit && k > 0.45) { hit = true; onHit(); } }, ease.lin);
+    await this.tw.run(0.46, (k) => { const s = Math.sin(k * Math.PI); m.position.lerpVectors(from, to, s); h.pose.strike = k < 0.9 ? k / 0.9 : 0; if (!hit && k > 0.45) { hit = true; onHit(); } }, ease.lin);
     h.pose.strike = 0;
   }
   async hurtCreature(uid: number, dead: boolean) {
@@ -211,7 +211,7 @@ export class Stage {
     await this.tw.run(0.34, (k) => { a.pose.hit = Math.sin(k * Math.PI); a.mat.fx.uFlash.value = (1 - k) * 0.6; }, ease.lin);
     if (!dead) return;
     const y = a.fig.mesh.position.y;
-    await this.tw.run(0.9, (k) => { a.mat.fx.uDissolve.value = k; a.fig.mesh.position.y = y - 0.25 * k; a.pose.hit = k * 0.6; }, ease.lin);
+    await this.tw.run(0.55, (k) => { a.mat.fx.uDissolve.value = k; a.fig.mesh.position.y = y - 0.25 * k; a.pose.hit = k * 0.6; }, ease.lin);
     this.drop(a); this.creatures.delete(uid); this.renderer.shadowMap.needsUpdate = true;
   }
   setStun(uid: number, on: boolean) { const a = this.creatures.get(uid); if (a) a.pose.stun = on ? 1 : 0; }
@@ -246,7 +246,7 @@ export class Stage {
     return this.tw.run(seconds, (t) => { this.listenerY = a + (b - a) * t; if (k > 0.9) this.rig.shake(0.1 * (1 - t)); });
   }
   async listenerPulse() { const p = this.listener.pose; this.rig.shake(0.2); await this.tw.run(1.1, (k) => { p.strike = Math.sin(k * Math.PI); this.dread = Math.max(this.dread, 0.25 + 0.6 * Math.sin(k * Math.PI)); }, ease.lin); }
-  async listenerHurt() { const p = this.listener.pose; await this.tw.run(0.9, (k) => { p.hit = Math.sin(k * Math.PI); this.listener.mat.fx.uFlash.value = (1 - k) * 0.35; }, ease.lin); }
+  async listenerHurt() { const p = this.listener.pose; await this.tw.run(0.6, (k) => { p.hit = Math.sin(k * Math.PI); this.listener.mat.fx.uFlash.value = (1 - k) * 0.35; }, ease.lin); }
   fade(to: number, s: number) { const u = this.post.uniforms.uFade, a = u.value; return this.tw.run(s, (k) => { u.value = a + (to - a) * k; }); }
   setTilt(k: number) { this.post.uniforms.uTilt.value = k; }
 

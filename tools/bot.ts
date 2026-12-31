@@ -34,13 +34,15 @@ export function bot(s: GameState): Action {
   }
   if (s.actions < 1) return { a: 'end' };
   const bound = engagedWith(s);
-  if (bound.length && !(objectiveReady(s) && s.act === 3 && s.tolls >= SCENARIO.bell.need - 1)) {
+  if (bound.length && !(objectiveReady(s) && s.act === 3 && s.tolls >= s.need - 1)) {
     // Golpea si es probable; si no, se zafa y sigue su camino.
     const c = bound.sort((a, b) => a.hp - b.hp)[0]!, d = CREATURES[c.type];
     const hit = chance(s, skillFor(s, 'vigor', 'attack'), d.fight), slip = chance(s, skillFor(s, 'ingenio', 'slip'), d.evade);
     return { a: hit >= 0.5 && (c.hp <= 2 || hit >= slip) ? 'attack' : 'evade', uid: c.uid };
   }
-  if (objectiveReady(s)) return { a: 'objective' };
+  // Ir antes a la campana solo compensa cuando ya no queda tiempo.
+  const early = s.act === 2 && h.loc === SCENARIO.bell.at && s.tideMax - s.tide > 6;
+  if (objectiveReady(s) && !early) return { a: 'objective' };
   if (h.luc <= 3 && h.loc === 'capilla') return { a: 'special' };
   if (h.hp <= 3 && h.loc === 'estacion') return { a: 'special' };
   const go = (to: LocId): Action => ({ a: 'move', to: route(h.loc, to)[0]! });

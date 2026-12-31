@@ -7,6 +7,9 @@ import { cardFace } from './card.ts';
 import { button, el } from './dom.ts';
 import { icon } from './icons.ts';
 
+/** Safari en iPhone no permite pantalla completa a una página: solo instalada. */
+const IPHONE = /iPhone/.test(navigator.userAgent) && !matchMedia('(display-mode: standalone)').matches && !(navigator as Navigator & { standalone?: boolean }).standalone;
+
 export class Screens {
   readonly root = el('div', 'screens');
   private put(cls: string, kids: (HTMLElement | null)[]) { const e = el('div', `screen ${cls}`, kids); this.root.replaceChildren(e); return e; }
@@ -16,7 +19,8 @@ export class Screens {
 
   title(o: { save: boolean; onNew: () => void; onContinue: () => void }) {
     this.put('title', [el('h1', '', ['Vigilia de Sal']), el('p', '', ['El mar se fue anoche. Algo quedó escuchando.']),
-      el('div', 'row', [o.save ? button('big gold', 'Continuar', o.onContinue) : null, button(`big ${o.save ? '' : 'gold'}`, o.save ? 'Nueva noche' : 'Comenzar', o.onNew)])]);
+      el('div', 'row', [o.save ? button('big gold', 'Continuar', o.onContinue) : null, button(`big ${o.save ? '' : 'gold'}`, o.save ? 'Nueva noche' : 'Comenzar', o.onNew)]),
+      IPHONE ? el('p', 'install', ['En iPhone, para pantalla completa: Compartir y «Añadir a pantalla de inicio».']) : null]);
   }
   choose(o: { hero: HeroId; diff: Difficulty; page: (h: HeroId) => Page; onPage: (h: HeroId, p: Page) => void; onFocus: (h: HeroId) => void; onStart: (h: HeroId, d: Difficulty) => void; onBack: () => void }): (h: HeroId) => void {
     let hero = o.hero, diff = o.diff;

@@ -53,6 +53,7 @@ El mundo, los personajes y la cronología están en [`docs/mundo.md`](docs/mundo
 
 - **Carta:** su id en `CardId`, una entrada en `src/content/cards.ts`, su ilustración en `src/ui/art.ts` y una copia en algún mazo.
 - **Encuentro o carta de marea:** una entrada más en `src/content`. Los efectos disponibles están en `Effect` (`src/core/types.ts`).
+- **Secreto:** una entrada en `src/content/secrets.ts`. Se reparten al azar, uno por lugar.
 - **Criatura:** datos en `creatures.ts`, escultura en `tools/sculpt/figures.ts`, movimiento en `src/render/animate.ts`, voz en `src/audio/audio.ts`.
 - **Lugar:** datos en `locations.ts`, posición en `layout.ts`, edificio en `tools/world/places.ts`, y luego `npm run bake`.
 - **Escenario:** hoy hay uno, en `scenario.ts`. Los tres actos están escritos en el motor; un segundo escenario pedirá volverlos configurables.

@@ -1,4 +1,4 @@
-import type { CreatureId, Difficulty, Effect, Encounter, LocId, OmenId, Slot, TideCard } from '../core/types.ts';
+import type { CreatureId, Difficulty, Effect, Encounter, Flag, LocId, OmenId, Slot, TideCard } from '../core/types.ts';
 
 /** Escenario «La bahía vacía». Un escenario nuevo es otro objeto con esta forma. */
 export const SCENARIO = {
@@ -8,12 +8,15 @@ export const SCENARIO = {
   maxHand: 8, openingHand: 5, startCoins: 4, slots: { mano: 2, cuerpo: 1, amuleto: 1, compañía: 1 } as Record<Slot, number>,
   decipher: { at: 'observatorio' as LocId, ecos: 4 },
   lamps: { at: ['faro', 'capilla', 'socavon'] as LocId[], need: 2, diff: 2 },
-  bell: { at: 'salar' as LocId, need: 5, diff: 3 },
+  /** Con menos luces se puede ir igual a la campana: cuesta `perDark` toques más por cada una que falte. */
+  bell: { at: 'salar' as LocId, need: 5, diff: 3, minLamps: 1, perDark: 2 },
+  /** Pistas de la noche: una por lugar y el resto al azar. */
+  clues: { total: 15, max: 3 },
   /** `steps` es lo que hay que hacer, en orden. Se muestra al empezar cada acto y en el cuaderno. */
   acts: {
     1: { title: 'Las voces en la sal', button: 'Unir pistas', steps: ['Ve a los lugares con cristales verdes y toca Investigar. Cada acierto te da una pista.', 'Con 4 pistas, camina hasta el Observatorio.', 'Allí toca Unir pistas.'] },
-    2: { title: 'Tres luces', button: 'Encender', steps: ['Ve al Faro, a la Capilla y al Socavón, en el orden que quieras.', 'En cada uno, toca Encender hasta completar 2 aciertos.', 'Cada luz encendida echa una piedra buena en tu bolsa.'] },
-    3: { title: 'La campana del Salar', button: 'Tañer', steps: ['Ve al Salar.', 'Toca Tañer hasta que la campana suene 5 veces.', 'Cada día verás qué hará el Oyente esa noche. Si es peligroso, aléjate del Salar y vuelve después.'] },
+    2: { title: 'Tres luces', button: 'Encender', steps: ['Ve al Faro, a la Capilla y al Socavón, en el orden que quieras.', 'En cada uno, toca Encender hasta completar 2 aciertos.', '¿Poco tiempo? Con una luz ya puedes ir al Salar, pero la campana pedirá 2 toques más por cada luz que falte.'] },
+    3: { title: 'La campana del Salar', button: 'Tañer', steps: ['Ve al Salar.', 'Toca Tañer hasta completar los toques.', 'Cada día verás qué hará el Oyente esa noche. Si es peligroso, aléjate del Salar y vuelve después.'] },
   } as Record<1 | 2 | 3, { title: string; button: string; steps: string[] }>,
   /** Lo que el Oyente anuncia de día y cumple de noche, en el acto final. `here` solo alcanza a quien esté en el Salar. */
   omens: {
@@ -67,6 +70,14 @@ export const TIDE_CARDS: TideCard[] = [
   { id: 'salto', title: 'El mar avanza', text: 'En el horizonte, la línea blanca se movió. El Oyente está soltando el aire.', effects: [{ k: 'tide', n: 1 }], from: 2 },
 ];
 
+/** Cómo vuelven las decisiones en el acto final. Lamarca actúa la primera vez que el Oyente te alcanza; las demás, cuando se da cuenta de ti. */
+export const PAYBACK: Partial<Record<Flag, { title: string; text: string; effects: Effect[] }>> = {
+  lamarca: { title: 'Lamarca grita', text: '«¡Amalia! ¡Aquí estoy!» Corre por la orilla del Salar golpeando una olla. El Oyente gira hacia él y se olvida de ti por esta noche.', effects: [] },
+  solo: { title: 'Lamarca vuelve', text: 'Sale de la sal sin zapatos, con la boca abierta. Ya no busca a su hija. Te busca a ti.', effects: [{ k: 'spawn', creature: 'salobre', at: 'salar' }] },
+  aviso: { title: 'Fogatas en los cerros', text: 'Los vecinos que avisaste encendieron fuego en cada cerro. No es mucha luz, pero el Oyente la siente. No estás peleando a solas.', effects: [{ k: 'bag', stone: 'mas' }, { k: 'luc', n: 1 }] },
+  secreto: { title: 'El pueblo contesta', text: 'Las ventanas se abren una por una. Los vecinos no sabían que no debían contestar. Tú sí.', effects: [{ k: 'noise', n: 3, at: 'pulperia' }, { k: 'luc', n: -1 }] },
+};
+
 /** Momentos en que la historia pregunta. Van después de cada acto y al callar la campana. */
 export const STORIES: Record<'acto2' | 'acto3' | 'final', Encounter> = {
   acto2: { id: 'acto2', title: 'Los que quedan', text: 'En el pueblo quedan cuarenta personas detrás de las ventanas. No saben que el mar puede caerles encima. Avisarles hará ruido, y lo de abajo oye.', choices: [
@@ -75,7 +86,7 @@ export const STORIES: Record<'acto2' | 'acto3' | 'final', Encounter> = {
   acto3: { id: 'acto3', title: 'Evaristo Lamarca', text: 'A la orilla del Salar hay un hombre con una lámpara, en calcetines. Es Lamarca. «Es mi hija», te dice. «Me está esperando abajo.»', choices: [
     { label: 'Decirle que esa no es Amalia', flag: 'lamarca', win: [{ k: 'bag', stone: 'mas' }, { k: 'spawn', creature: 'doblador', at: 'socavon' }], winText: 'Te grita, te empuja y al final llora. Te deja su lámpara y se va. Los gritos se oyeron hasta el fondo de la mina.' },
     { label: 'Dejarlo ir y pasar en silencio', flag: 'solo', win: [{ k: 'hush' }, { k: 'luc', n: -1 }], winText: 'Se quita los calcetines, los dobla y baja. Mientras el Oyente lo recibe, nadie te escucha pasar.' } ] },
-  final: { id: 'final', title: 'La quinta ola', text: 'El Oyente se recuesta en la sal y empieza a respirar despacio. El badajo de la campana queda suelto en tus manos, tibio. Sin él, nadie podrá volver a tocarla.', choices: [
+  final: { id: 'final', title: 'La última ola', text: 'El Oyente se recuesta en la sal y empieza a respirar despacio. El badajo de la campana queda suelto en tus manos, tibio. Sin él, nadie podrá volver a tocarla.', choices: [
     { label: 'Romperlo contra la piedra', flag: 'rota', win: [], winText: 'Nadie volverá a despertarlo con esta campana. Tampoco a dormirlo.' },
     { label: 'Llevártelo envuelto en un paño', flag: 'badajo', win: [], winText: 'Si algún día despierta, alguien tendrá que tocarla otra vez. Mejor que seas tú.' } ] },
 };

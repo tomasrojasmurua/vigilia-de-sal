@@ -115,7 +115,7 @@ export interface CardDef {
 /** Carta en juego frente al investigador. */
 export interface InPlay { id: CardId; uses: number; hp: number; luc: number }
 export interface LocationDef {
-  id: LocId; name: string; links: LocId[]; diff: number; ecos: number;
+  id: LocId; name: string; links: LocId[]; diff: number;
   special?: { label: string; cost?: number; effects: Effect[]; sweep?: boolean };
 }
 export interface TideCard { id: string; title: string; text: string; effects: Effect[]; from?: number; to?: number;
@@ -140,7 +140,13 @@ export interface Hero {
 export type Outcome = 'victoria' | 'cuerpo' | 'mente' | 'marea' | 'huida';
 
 export interface GameState {
-  v: 6;
+  v: 7;
+  /** Secreto que espera en cada lugar. */
+  secrets: Partial<Record<LocId, string>>;
+  /** Toques que pide la campana: más cuantas menos luces ardan. */
+  need: number;
+  /** Lamarca todavía puede distraer al Oyente una vez. */
+  favor: boolean;
   /** Cuántas voces ha oído. Las pistas gastadas no se olvidan. */
   heard: number;
   flags: Flag[];
@@ -208,6 +214,9 @@ export type GameEvent =
   /** `fx`: lo que dio o costó, para mostrarlo junto al texto. */
   | { e: 'story'; text: string; fx: readonly Effect[] }
   | { e: 'clue'; i: number }
+  | { e: 'secret'; id: string; at: LocId }
+  /** Una decisión anterior se hace sentir. */
+  | { e: 'payback'; flag: Flag }
   | { e: 'night' } | { e: 'dawn'; round: number }
   | { e: 'tide'; n: number; tide: number }
   | { e: 'tideCard'; id: string }

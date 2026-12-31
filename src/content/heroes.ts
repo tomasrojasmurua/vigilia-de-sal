@@ -14,13 +14,13 @@ export const HEROES: Record<HeroId, HeroDef> = {
     line: 'Perdió a su cuadrilla en la mina. Desde que el mar se fue, los oye llamarlo.',
   },
   elvira: {
-    id: 'elvira', name: 'Elvira Stroem', role: 'Acústica', hp: 8, luc: 9,
+    id: 'elvira', name: 'Elvira Stroem', role: 'Acústica', hp: 9, luc: 9,
     attrs: { vigor: 2, ingenio: 5, temple: 3 },
     power: 'Su primera insistencia de cada ronda es gratis.', anchor: { text: 'robas 1 carta', effects: [{ k: 'draw', n: 1 }] },
     line: 'Vino a grabar el silencio del desierto. En la grabación, algo respira.',
   },
   bautista: {
-    id: 'bautista', name: 'Bautista Leal', role: 'Campanero sordo', hp: 8, luc: 7,
+    id: 'bautista', name: 'Bautista Leal', role: 'Campanero sordo', hp: 7, luc: 7,
     attrs: { vigor: 3, ingenio: 3, temple: 4 },
     power: 'La piedra del Ojo no le resta ni hace ruido.', anchor: { text: 'borras todo el ruido', effects: [{ k: 'hush' }] },
     line: 'La voz que se lleva a los demás no puede llevárselo: no la oye.',

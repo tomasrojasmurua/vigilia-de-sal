@@ -29,6 +29,8 @@ await p.evaluate(async (which) => {
   if (which === 'voz') { const S = await import('/src/content/story.ts'); void g.hud.voice(S.FINDS.muelle, S.VOICES[2]); }
   if (which === 'brief') void g.hud.brief({ ...s, act: 1, hero: { ...s.hero, ecos: 1 } });
   if (/^escena\d/.test(which)) { const S = await import('/src/content/story.ts'), all = [...S.intro('ines'), ...S.SCENES[2], ...S.SCENES[3]]; void g.director.tellScene([all[+which.slice(6)], all[0]]); g.stage.rig.snap(); }
+  if (which === 'investiga') { Object.assign(s, { act: 1, omen: null, tide: 4, stage: 0, lamps: {}, actions: 2, heard: 2, noise: { muelle: 2 }, creatures: [{ uid: 1, type: 'salobre', loc: 'pulperia', hp: 2, stun: 0 }, { uid: 2, type: 'velo', loc: 'muelle', hp: 1, stun: 0 }], pending: { kind: 'test', stone: null, insisted: false, skill: 0, added: 0, committed: [], test: { attr: 'ingenio', diff: 2 }, source: { t: 'search' }, freeRerolls: 0 } }); s.hero.loc = 'muelle'; s.ecosAt.muelle = 3; await g.begin(s, false); g.stage.rig.snap(); }
+  if (which === 'plan') { Object.assign(s, { act: 2, omen: null, tide: 9, stage: 1, lamps: { capilla: 2 }, noise: { salar: 2 } }); s.hero.coins = 9; await g.begin(s, false); g.stage.rig.snap(); s.creatures[1].loc = 'estacion'; await g.act({ a: 'coin' }); }
   if (which === 'menu') { s.creatures = []; }
   if (which === 'menu') document.querySelector('[aria-label="Menú"]').click();
   if (which === 'ayuda') g.screens.help(() => {});

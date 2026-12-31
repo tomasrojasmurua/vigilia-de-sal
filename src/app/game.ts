@@ -1,5 +1,5 @@
 import { Audio } from '../audio/audio.ts';
-import { dispatch, isLegal, newGame, objectiveReady } from '../core/engine.ts';
+import { canUndo, dispatch, isLegal, newGame, objectiveReady } from '../core/engine.ts';
 import { pageOf, settle } from '../core/diary.ts';
 import type { Action, CardId, CreatureId, GameState, HeroId } from '../core/types.ts';
 import { CREATURES } from '../content/creatures.ts';
@@ -33,6 +33,8 @@ export class Game {
   private aiming = false;
   /** Último acto cuyo objetivo ya se explicó. */
   private briefed = 0;
+  /** Estados a los que se puede volver sin conocer nada nuevo. */
+  private past: GameState[] = [];
   private readonly faces = new Map<HeroId, string>();
   private hintTimer = 0; private hintUntil = 0;
   private wake: { release(): Promise<void> } | null = null;
@@ -42,7 +44,7 @@ export class Game {
     this.audio.muted = this.prefs.muted;
     this.hud = new Hud({
       act: (a) => { this.audio.tap(); void this.act(a); }, menu: () => this.openMenu(), deny: () => this.audio.deny(),
-      aim: (i) => this.setAim(i),
+      aim: (i) => this.setAim(i), undo: () => this.undo(),
     });
     this.director = new Director(this.stage, this.audio, this.hud, (id, t) => this.hint(id, t), (id) => this.once(id));
     this.stage.onFrame = () => this.hud.track(this.stage, !this.busy && !this.state?.pending && !this.state?.over);
@@ -98,7 +100,7 @@ export class Game {
     this.onLineup = null; this.screens.clear(); this.stage.showLineup(false); this.stage.clearLamps(); this.stage.syncCreatures([]);
     if (!this.faces.has(s.hero.id)) this.faces.set(s.hero.id, this.stage.portrait(s.hero.id));
     this.hud.setFace(this.faces.get(s.hero.id)!, HEROES[s.hero.id].name);
-    this.state = s; storage.saveGame(s);
+    this.state = s; this.past = []; storage.saveGame(s);
     this.stage.placeHero(s.hero.id, s.hero.loc); this.director.sync(s);
     void this.stage.raiseListener(s.act === 3 ? 1 : 0.42 * (s.tide / s.tideMax)); this.stage.setTilt(1);
     this.hud.show(true); this.hud.render(s, true);
@@ -120,6 +122,8 @@ export class Game {
     this.busy = true; this.hud.say('');
     const { state, events } = dispatch(s, a);
     // Se guarda antes de animar: cerrar la app a mitad de una escena no pierde nada.
+    if (canUndo(s, state)) this.past.push(s); else this.past = [];
+    this.hud.canUndo(false);
     this.state = state; storage.saveGame(state.over ? null : state);
     if (state.over) { const d = storage.diary(), id = state.hero.id; d[id] = settle(pageOf(d, id), state); storage.saveDiary(d); }
     if (a.a === 'special') this.specialSound(s);
@@ -136,12 +140,19 @@ export class Game {
     if (!state.pending && state.act !== this.briefed) { this.briefed = state.act; this.busy = true; await this.hud.brief(state); this.busy = false; }
     this.refresh();
     if (!state.pending && state.ecosAt[state.hero.loc] > 0 && state.act === 1) this.hint('investigar', 'Los cristales verdes son pistas: toca Investigar');
+    if (!state.pending && (state.act > 1 || state.hero.ecos >= SCENARIO.decipher.ecos)) this.hint('secreto', 'El ojo marca un secreto: aparece al agotar las pistas del lugar');
     if (!state.pending && state.actions) this.hint('mover', 'Toca un lugar vecino para moverte');
     if (state.pending?.kind === 'test' && !state.pending.stone) this.hint('reforzar', 'Toca las cartas iluminadas para subir tu valor');
     if (!state.pending && !state.actions) this.hint('fin', 'Sin acciones: termina la ronda');
   }
+  private undo() {
+    if (this.busy || !this.past.length) return;
+    const s = this.past.pop()!; this.state = s; storage.saveGame(s); this.audio.card(); this.hud.say('');
+    if (this.stage.hero?.loc !== s.hero.loc) { this.stage.placeHero(s.hero.id, s.hero.loc); this.stage.focus(s.hero.loc, { lag: 4 }); }
+    this.director.sync(s); this.clearMarks(); this.refresh();
+  }
   private specialSound(s: GameState) { if (s.hero.loc === 'muelle') this.audio.horn(); else if (s.hero.loc === 'faro') this.audio.lamp(); else this.audio.card(); }
-  private refresh() { const s = this.state!; if (s.pending?.kind === 'test') void this.stage.bag.open(); this.hud.render(s, false); this.marks(); }
+  private refresh() { const s = this.state!; if (s.pending?.kind === 'test') void this.stage.bag.open(); this.hud.render(s, false); this.hud.canUndo(this.past.length > 0 && !s.pending); this.marks(); }
   private clearMarks() { for (const l of LOC_IDS) this.stage.marks.set(l, { reach: 0, aim: 0 }); }
   private marks() {
     const s = this.state!, can = !s.pending && s.actions > 0;

@@ -37,7 +37,7 @@ export const VOICES: { who: string; text: string; fact: string }[] = [
 ];
 
 /** Escena que abre cada acto. */
-export const SCENES: Record<2 | 3, Page[]> = {
+const SCENES: Record<2 | 3, Page[]> = {
   2: [
     { look: 'observatorio', text: 'Vidal no está. Su abrigo cuelga de la silla y el fonógrafo sigue girando. Pones las cuatro voces, una sobre otra, como él te pidió.' },
     { look: 'observatorio', who: 'Las cuatro voces, a la vez', text: '«Lo encontraron los fundadores, dormido bajo la sal. Tres luces lo dejan quieto. La campana lo hace dormir. No apaguen nunca las luces.»' },
@@ -48,6 +48,15 @@ export const SCENES: Record<2 | 3, Page[]> = {
     { look: 'oyente', text: 'La luz lo deja clavado ahí, pero no lo duerme. Para eso está la campana. Hazla sonar cinco veces: para él serán cinco olas, y creerá que el mar volvió.' },
   ],
 };
+/** Con menos de tres luces, el último acto empieza peor, y se dice. */
+export function sceneOf(act: 2 | 3, s: GameState): Page[] {
+  const dark = Object.keys(LAMPS).filter((l) => (s.lamps[l as LocId] ?? 0) < 2).length;
+  if (act === 2 || !dark) return SCENES[act];
+  return [
+    { look: 'oyente', text: `Falta luz, y se nota. ${dark === 1 ? 'Dos haces se cruzan' : 'Un solo haz llega'} en el Salar y lo ${dark === 1 ? 'muestran' : 'muestra'} a medias: una cosa enorme, encorvada sobre una campana, que todavía puede moverse.` },
+    { look: 'oyente', text: `La campana imita al mar, y el mar es lo que lo duerme. Con esta oscuridad no bastan cinco toques. Harán falta ${s.need}.` },
+  ];
+}
 /** Lo que se ve al encender cada luz. */
 export const LAMPS: Partial<Record<LocId, { text: string; fact: string }>> = {
   faro: { text: 'El haz barre la bahía vacía. Donde toca, la sal se vuelve transparente. Muy abajo, algo se encoge.', fact: 'El Faro arde otra vez.' },

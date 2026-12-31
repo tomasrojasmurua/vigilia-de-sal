@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { chance, destination, dispatch, isLegal, legalActions, newGame, route, RuleError, stoneMod } from '../src/core/engine.ts';
+import { canUndo, chance, destination, dispatch, isLegal, legalActions, newGame, nightPlan, route, RuleError, stoneMod } from '../src/core/engine.ts';
 import { nextRandom } from '../src/core/rng.ts';
 import { ENCOUNTERS } from '../src/content/encounters.ts';
 import { HEROES, HERO_IDS } from '../src/content/heroes.ts';
@@ -256,6 +256,45 @@ describe('historia', () => {
     s.act = 3; expect(destination(s)).toBe('salar');
   });
   it('cada investigador tiene su propia entrada', () => { expect(new Set(HERO_IDS.map((h) => intro(h)[2]!.text)).size).toBe(4); });
+});
+
+describe('noches distintas', () => {
+  it('cada noche reparte 15 pistas, al menos una por lugar, y nueve secretos distintos', () => {
+    const nights = [1, 2, 3, 4, 5].map((n) => newGame('ines', 'calma', n * 99));
+    for (const s of nights) {
+      expect(Object.values(s.ecosAt).reduce((a, b) => a + b)).toBe(SCENARIO.clues.total); expect(Math.min(...Object.values(s.ecosAt))).toBe(1);
+      expect(new Set(Object.values(s.secrets)).size).toBe(LOC_IDS.length);
+    }
+    expect(new Set(nights.map((s) => JSON.stringify([s.ecosAt, s.secrets]))).size).toBe(5);
+  });
+  it('agotar un lugar revela su secreto una sola vez', () => {
+    const s = fresh({ creatures: [], bag: ['mas'], secrets: { pulperia: 'diario' } }); s.hero.hand = []; s.ecosAt.pulperia = 1;
+    const n = dispatch(s, { a: 'search' });
+    expect(n.events.some((e) => e.e === 'secret')).toBe(true); expect([n.state.secrets.pulperia, n.state.stats.xp]).toEqual([undefined, 1]);
+  });
+  it('la noche hace exactamente lo que se anunció', () => {
+    let moved = 0;
+    for (let i = 1; i < 80; i++) {
+      const s = newGame('mateo', 'naufragio', i); s.noise = { muelle: 2, estacion: i % 4 }; s.creatures.push({ uid: 90, type: 'velo', loc: 'salar', hp: 1, stun: 0 }, { uid: 91, type: 'doblador', loc: 'capilla', hp: 4, stun: 0 });
+      const plan = nightPlan(s), ev = dispatch(s, { a: 'end' }).events;
+      for (const p of plan) { const c = ev.find((e) => e.e === 'creep' && e.uid === p.uid); expect(c && (c as { path: string[] }).path).toEqual(p.path.length ? p.path : undefined); if (c) moved++; }
+    }
+    expect(moved).toBeGreaterThan(50);
+  });
+  it('ir antes a la campana cuesta más toques', () => {
+    const s = fresh({ act: 2, creatures: [], lamps: { faro: 2 } }); s.hero.loc = 'salar';
+    expect(dispatch(s, { a: 'objective' }).state).toMatchObject({ act: 3, need: 9 });
+    expect(isLegal({ ...s, lamps: {} }, { a: 'objective' })).toBe(false);
+  });
+  it('se deshace lo que no reveló nada', () => {
+    const s = fresh({ creatures: [] }); s.hero.hand = [];
+    expect(canUndo(s, dispatch(s, { a: 'move', to: 'muelle' }).state)).toBe(true);
+    for (const a of ['draw', 'search', 'end'] as const) expect(canUndo(s, dispatch(s, { a }).state)).toBe(false);
+  });
+  it('Lamarca evita un golpe del Oyente, una sola vez', () => {
+    const s = fresh({ act: 3, omen: 'hundir', creatures: [], flags: ['lamarca'] }); s.hero.loc = 'salar';
+    const n = dispatch(s, { a: 'end' }); expect(n.events.some((e) => e.e === 'payback')).toBe(true); expect(n.state.favor).toBe(false);
+  });
 });
 
 describe('acto final', () => {

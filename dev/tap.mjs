@@ -9,7 +9,7 @@ await p.goto('http://localhost:5199/'); await p.getByText('Comenzar').waitFor({ 
 await p.evaluate(async () => {
   const g = window.game, E = await import('/src/core/engine.ts');
   Object.defineProperty(g.stage.tw, 'rate', { get: () => 12, set: () => {} }); g.stage.adapt = () => {}; g.stage.renderer.render = () => {};
-  const s = E.newGame('elvira', 'calma', 8); s.creatures = []; s.hero.coins = 9; s.actions = 9; s.hero.deck = ['lente', 'barreta', 'camara', 'farol']; s.hero.hand = ['trompeta', 'caja', 'contener', 'telegrafista'];
+  const s = E.newGame('elvira', 'calma', 8); s.creatures = []; s.bag = ['hondo']; s.hero.coins = 9; s.actions = 9; s.hero.deck = ['lente', 'barreta', 'camara', 'farol']; s.hero.hand = ['trompeta', 'caja', 'contener', 'telegrafista'];
   await g.begin(s, false);
 });
 const st = () => p.evaluate(() => { const { hero: h, actions, canRedraw, pending } = window.game.state; return { hand: h.hand, play: h.play.map((x) => x.id), coins: h.coins, actions, canRedraw, pending: pending?.kind }; });

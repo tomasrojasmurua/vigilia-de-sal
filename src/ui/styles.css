@@ -131,3 +131,10 @@ button.goal::after{content:"";position:absolute;inset:-10px -14px}.goal .i{color
 .reading .omen,.reading .nights,.reading .acts,.reading .hint{visibility:hidden}.veil{background:linear-gradient(90deg,transparent 22%,rgba(4,12,13,.84) 62%)}
 .reading .chip{visibility:hidden}.foe.wide{width:432px;height:236px;grid-template-columns:140px 1fr}.foe .stats{grid-template-columns:auto auto auto auto;gap:4px 12px}.foe .stats>span{white-space:nowrap}
 .foe.wide{width:462px}.night.wide{width:352px;height:226px}
+
+/* ---------- información antes de decidir ---------- */
+.undo{display:none}.undo.show{display:grid}.testing .undo,.reading .undo{display:none}
+.chip em{display:block;margin-top:3px;font:700 13px "Alegreya Sans",sans-serif;color:#ffe2b8;padding:1px 7px;border-radius:99px;background:rgba(5,13,14,.62)}.chip em.golpea{background:rgba(110,28,18,.85);color:#fff}.chip em .i{font-size:12px;vertical-align:-.14em;margin:0 2px}
+.stakes{position:absolute;left:50%;bottom:calc(100% + 9px);transform:translateX(-50%);display:flex;gap:18px;white-space:nowrap;padding:6px 14px;border-radius:12px;background:rgba(8,22,23,.9);border:1px solid var(--line);font-size:15px}.stakes:empty{display:none}.stakes b{color:var(--ember)}.stakes span+span b{color:var(--blood)}.stakes i{font-style:normal;color:#cfd6cd}
+.gems.hid{color:var(--ember)}.tag.next .gems.hid{color:#5b2d08}
+.note.secret h3{font-size:25px;color:var(--verd)}.install{font-size:15px!important;color:#cfd6cd}

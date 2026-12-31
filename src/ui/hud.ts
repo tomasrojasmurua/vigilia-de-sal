@@ -1,4 +1,4 @@
-import { canInsist, canPlay, chance, destination, encounterById, engagedWith, isLegal, matching, objectiveReady, route, skillFor, stoneMod, tideCardById } from '../core/engine.ts';
+import { attackDamage, canInsist, canPlay, chance, destination, encounterById, engagedWith, isLegal, litLamps, matching, nightPlan, objectiveReady, route, skillFor, stoneMod, tideCardById, WIDE } from '../core/engine.ts';
 import type { Action, Attr, CardId, Effect, GameEvent, GameState, LocId, StoneId } from '../core/types.ts';
 import { CARDS, isBurden } from '../content/cards.ts';
 import { CREATURES } from '../content/creatures.ts';
@@ -12,7 +12,7 @@ import { cardFace, cardMini, flip, foeCard, nightCard, playToken } from './card.
 import { button, el } from './dom.ts';
 import { icon, type IconId } from './icons.ts';
 
-export interface HudHandlers { act: (a: Action) => void; menu: () => void; aim: (card: CardId | null) => void; deny: () => void }
+export interface HudHandlers { act: (a: Action) => void; menu: () => void; aim: (card: CardId | null) => void; deny: () => void; undo: () => void }
 
 /** Resumen en iconos de lo que da la acción de un lugar. */
 const gains = (fx: readonly Effect[]) => fx.map((f) => f.k === 'hp' || f.k === 'luc' ? `<em>+${f.n}${icon(f.k)}</em>` : f.k === 'noise' ? `<em>${f.n}${icon('noise')}</em>` : f.k === 'card' ? `<em>+1${icon('mano')}</em>` : '').join('');
@@ -51,12 +51,14 @@ export class Hud {
   private readonly placed: { x: number; y: number }[] = [];
   private open: CardId | null = null; private picked = -1; private s: GameState | null = null; private aiming: CardId | null = null; private release: (() => void) | null = null;
 
+  private readonly undo = button('round undo', icon('deshacer'), () => this.on.undo(), 'Deshacer');
+  canUndo(yes: boolean) { this.undo.classList.toggle('show', yes); }
   constructor(private readonly on: HudHandlers) {
     this.face.alt = '';
     const top = el('div', 'top', [
       el('div', 'who', [this.face, el('div', 'bars', [this.hp, this.luc])]),
       el('div', 'mid', [this.goal, this.tide, this.left, this.omen]),
-      el('div', 'right', [this.coins, this.ecos, button('round', icon('menu'), on.menu, 'Menú')]),
+      el('div', 'right', [this.undo, this.coins, this.ecos, button('round', icon('menu'), on.menu, 'Menú')]),
     ]);
     for (const l of LOC_IDS) { const t = button('tag', LOCATIONS[l].name, () => { if (!this.aimAt(l)) this.on.act({ a: 'move', to: l }); }); this.tags.set(l, t); this.tagLayer.append(t); }
     this.root.append(this.tagLayer, this.veil, top, this.play, this.fan, this.acts, this.tip, this.hint, this.panel, this.tray, this.tale);
@@ -105,15 +107,16 @@ export class Hud {
       if (s.hero.ecos >= SCENARIO.decipher.ecos) return 'Lleva tus pistas al Observatorio';
       return `Pistas ${s.hero.ecos} de ${SCENARIO.decipher.ecos}: ${to === at ? 'investiga aquí' : to ? `busca en ${LOCATIONS[to].name}` : 'búscalas en los encuentros'}`;
     }
-    if (s.act === 2) return ready ? `Enciende esta luz: ${s.lamps[at] ?? 0} de ${SCENARIO.lamps.need}` : `Enciende ${join(SCENARIO.lamps.at.filter((l) => (s.lamps[l] ?? 0) < SCENARIO.lamps.need).map((l) => SHORT[l]!))}`;
-    return `${ready ? 'Tañe la campana' : 'Ve al Salar y tañe la campana'}: ${s.tolls} de ${SCENARIO.bell.need}`;
+    if (s.act === 2) return ready && at !== SCENARIO.bell.at ? `Enciende esta luz: ${s.lamps[at] ?? 0} de ${SCENARIO.lamps.need}` : `Enciende ${join(SCENARIO.lamps.at.filter((l) => (s.lamps[l] ?? 0) < SCENARIO.lamps.need).map((l) => SHORT[l]!))}`;
+    return `${ready ? 'Tañe la campana' : 'Ve al Salar y tañe la campana'}: ${s.tolls} de ${s.need}`;
   }
   /** Cada destino dice cuántas pistas quedan ahí, y el que acerca al objetivo va marcado. */
   private renderTags(s: GameState) {
+    const secret = (l: LocId) => !!s.secrets[l];
     const to = destination(s), step = to && to !== s.hero.loc ? route(s.hero.loc, to)[0] : null, hunting = s.act === 1 && s.hero.ecos < SCENARIO.decipher.ecos;
     for (const [l, t] of this.tags) {
-      const n = hunting ? s.ecosAt[l] : 0, key = `${n}|${step === l}`; if (t.dataset.k === key) continue; t.dataset.k = key;
-      t.classList.toggle('next', step === l); t.innerHTML = `${LOCATIONS[l].name}${n ? `<span class="gems">${icon('eco')}${n}</span>` : ''}`;
+      const n = hunting ? s.ecosAt[l] : 0, key = `${n}|${step === l}|${secret(l)}`; if (t.dataset.k === key) continue; t.dataset.k = key;
+      t.classList.toggle('next', step === l); t.innerHTML = `${LOCATIONS[l].name}${n ? `<span class="gems">${icon('eco')}${n}</span>` : ''}${secret(l) && !n ? `<span class="gems hid">${icon('ojo')}</span>` : ''}`;
       t.setAttribute('aria-label', `${LOCATIONS[l].name}${n ? `, ${n} ${n === 1 ? 'pista' : 'pistas'}` : ''}${step === l ? ', hacia tu objetivo' : ''}`);
     }
   }
@@ -126,10 +129,11 @@ export class Hud {
     // Con criaturas encima, lo que no sea atacar o zafarse provoca un golpe: la garra lo avisa.
     const bound = engagedWith(s).sort((a, b) => danger(b.type) - danger(a.type)), risk = bound.length ? 'risk' : '';
     this.root.classList.toggle('bound', !!bound.length);
+    const dark = SCENARIO.lamps.at.length - litLamps(s);
     if (s.actions > 0) {
       if (foes[0]) add('vigor', 'Atacar', { a: 'attack', uid: foes[0].uid }, 'hot', odds('vigor', 'attack', CREATURES[foes[0].type].fight));
       if (bound[0]) add('zafarse', 'Zafarse', { a: 'evade', uid: bound[0].uid }, '', odds('ingenio', 'slip', CREATURES[bound[0].type].evade));
-      if (objectiveReady(s)) add('goal', SCENARIO.acts[s.act].button, { a: 'objective' }, `gold ${risk}`, s.act === 1 ? '' : s.act === 2 ? odds('temple', 'lamp', SCENARIO.lamps.diff) : odds('temple', 'toll', SCENARIO.bell.diff));
+      if (objectiveReady(s)) add('goal', s.act === 2 && s.hero.loc === SCENARIO.bell.at ? 'Ir a la campana' : SCENARIO.acts[s.act].button, { a: 'objective' }, `${s.act === 2 && s.hero.loc === SCENARIO.bell.at ? '' : 'gold'} ${risk}`, s.act === 1 ? '' : s.act === 2 && s.hero.loc === SCENARIO.bell.at ? `<em>+${dark * SCENARIO.bell.perDark} toques</em>` : s.act === 2 ? odds('temple', 'lamp', SCENARIO.lamps.diff) : odds('temple', 'toll', SCENARIO.bell.diff));
       else if (s.act === 1 && s.hero.loc === SCENARIO.decipher.at) { add('goal', SCENARIO.acts[1].button, { a: 'objective' }, '', `<em>${s.hero.ecos} de ${SCENARIO.decipher.ecos}</em>`); (this.acts.lastElementChild as HTMLButtonElement).disabled = true; }
       if (isLegal(s, { a: 'search' })) add('search', 'Investigar', { a: 'search' }, `${s.act === 1 && s.hero.ecos < SCENARIO.decipher.ecos ? 'gold' : ''} ${risk}`, odds('ingenio', 'search', LOCATIONS[s.hero.loc].diff));
       const sp = LOCATIONS[s.hero.loc].special;
@@ -222,13 +226,29 @@ export class Hud {
       // Antes de sacar: probabilidad actual y cartas por comprometer.
       const n = skillFor(s, p.test.attr, p.source.t) + p.added, title = p.source.t === 'tide' ? tideCardById(p.source.id).title : '';
       this.showPanel('test', [el('div', 'sum odds', [title ? el('small', 'why', [title]) : ''], `<b>${percent(chance(s, n, p.test.diff))}</b><small>${icon(p.test.attr)}${n} contra ${p.test.diff}</small>`),
-        button('choice gold', '<span>Sacar piedra</span>', () => this.on.act({ a: 'cast' })), button('round', icon('bolsa'), () => this.showBag(), 'Ver qué hay en la bolsa')]);
+        button('choice gold', '<span>Sacar piedra</span>', () => this.on.act({ a: 'cast' })), button('round', icon('bolsa'), () => this.showBag(), 'Ver qué hay en la bolsa'), el('div', 'stakes', [], this.stakes(s, n))]);
       return;
     }
     const free = p.freeRerolls > 0;
     const insist = button('choice', `<span>Otra piedra</span><em>${free ? 'gratis' : `−1${icon('luc')}`}</em>`, () => this.on.act({ a: 'insist' }), `Insistir: devuelve la piedra y saca otra ${free ? 'gratis' : 'por 1 de lucidez'}`);
     insist.disabled = !canInsist(s);
     this.showPanel('test', [this.sum(p.skill, p.stone, stoneMod(s, p.stone), p.test.diff, false), insist, button('choice', '<span>Aceptar</span>', () => this.on.act({ a: 'accept' }))]);
+  }
+  /** Qué se gana y qué se arriesga, antes de meter la mano en la bolsa. */
+  private stakes(s: GameState, n: number): string {
+    const p = s.pending; if (p?.kind !== 'test') return '';
+    const wide = percent(chance(s, n - WIDE, p.test.diff)), more = (x: string) => `<i>${x} si te sobran ${WIDE} (${wide})</i>`, src = p.source;
+    const foe = src.t === 'attack' || src.t === 'slip' ? s.creatures.find((c) => c.uid === src.uid) : undefined, d = foe && CREATURES[foe.type];
+    const line = (yes: string, no: string) => `<span><b>Si aciertas:</b> ${yes}</span><span><b>Si fallas:</b> ${no}</span>`;
+    switch (src.t) {
+      case 'search': return line(`1 pista${s.ecosAt[s.hero.loc] > 1 ? `, ${more('2')}` : s.secrets[s.hero.loc] ? ' y lo que esconde este lugar' : ''}`, 'nada');
+      case 'attack': { const hit = 1 + attackDamage(s); return line(`${hit} de daño, ${more(String(hit + 1))}`, d?.fierce && !foe?.stun ? 'te devuelve el golpe' : 'nada'); }
+      case 'slip': return line('la ciegas por esta noche y quedas libre', d?.alert ? 'te golpea' : 'te sigue teniendo');
+      case 'lamp': return line(`1 avance, ${more('2')}`, 'nada');
+      case 'toll': return line(`1 toque, ${more('2')}`, 'solo haces ruido');
+      case 'tide': { const c = tideCardById(src.id); return line('no pasa nada', c.effects.some((f) => f.k === 'burden') ? 'la carga se queda contigo' : tell(c.effects).join(' y ')); }
+      default: return '';
+    }
   }
   private sum(skill: number, stone: StoneId, mod: number, diff: number, ok: boolean) {
     const total = stone === 'hondo' ? 'Hondo' : `${skill} ${mod < 0 ? '−' : '+'} ${Math.abs(mod)} = <b>${Math.max(0, skill + mod)}</b>`;
@@ -310,12 +330,14 @@ export class Hud {
   // ---------- etiquetas sobre la escena ----------
   private renderChips(s: GameState) {
     for (const [uid, e] of this.chips) if (!s.creatures.some((c) => c.uid === uid)) { e.remove(); this.chips.delete(uid); }
+    const plan = new Map(nightPlan(s).map((p) => [p.uid, p]));
     for (const c of s.creatures) {
       let e = this.chips.get(c.uid); const d = CREATURES[c.type];
       if (!e) { e = button('chip', '', () => this.foe(c.uid), d.name); this.chips.set(c.uid, e); this.tagLayer.append(e); }
-      const key = `${c.hp}|${c.stun}|${c.loc === s.hero.loc}`; if (e.dataset.k === key) continue; e.dataset.k = key;
+      const p = plan.get(c.uid)!, will = p.will === 'golpea' ? `Esta noche ${d.hitHp ? `−${d.hitHp}${icon('hp')}` : ''}${d.hitLuc ? `−${d.hitLuc}${icon('luc')}` : ''}` : p.will === 'va' ? `→ ${p.path.at(-1) === s.hero.loc ? 'viene hacia ti' : LOCATIONS[p.path.at(-1)!].name}` : '';
+      const key = `${c.hp}|${c.stun}|${c.loc === s.hero.loc}|${will}`; if (e.dataset.k === key) continue; e.dataset.k = key;
       e.className = `chip ${c.loc === s.hero.loc ? 'near' : ''}`;
-      e.innerHTML = `<b>${d.name}${c.stun ? ' · cegado' : ''}</b><span>${'<i class="on"></i>'.repeat(c.hp)}${'<i></i>'.repeat(d.hp - c.hp)}</span>`;
+      e.innerHTML = `<b>${d.name}${c.stun ? ' · cegado' : ''}</b><span>${'<i class="on"></i>'.repeat(c.hp)}${'<i></i>'.repeat(d.hp - c.hp)}</span>${will ? `<em class="${p.will}">${will}</em>` : ''}`;
     }
   }
   dropChip(uid: number) { this.chips.get(uid)?.remove(); this.chips.delete(uid); }

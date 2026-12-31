@@ -78,17 +78,17 @@ export class BagTray {
   async open() {
     if (this.visible) return;
     this.visible = true; this.stone.visible = false; this.glow.intensity = 0;
-    await this.tw.run(0.32, (k) => { this.bag.position.set(0, -4.6 + 3.3 * k, 0); this.bag.scale.setScalar(0.8 + 0.2 * k); }, ease.out);
+    await this.tw.run(0.2, (k) => { this.bag.position.set(0, -4.6 + 3.3 * k, 0); this.bag.scale.setScalar(0.8 + 0.2 * k); }, ease.out);
   }
   async draw(id: StoneId, again: boolean, sound: { stir: () => void; land: () => void }) {
     await this.open();
     const st = this.stone, top = new THREE.Vector3(0, 0.75, 1.6), mouth = new THREE.Vector3(0, -0.6, 0), glow = this.glow;
     if (again && st.visible) await this.tw.run(0.26, (k) => { st.position.lerpVectors(top, mouth, k); st.scale.setScalar(1 - 0.75 * k); st.rotation.x = k * 3; glow.intensity *= 1 - k; }, ease.in);
     st.visible = false; sound.stir();
-    await this.tw.run(0.46, (k) => { const a = Math.sin(k * 26) * (1 - k); this.bag.rotation.z = a * 0.13; this.sack.scale.set(1 + a * 0.07, 1 - Math.abs(a) * 0.07, 1 - a * 0.05); }, ease.lin);
+    await this.tw.run(0.26, (k) => { const a = Math.sin(k * 18) * (1 - k); this.bag.rotation.z = a * 0.13; this.sack.scale.set(1 + a * 0.07, 1 - Math.abs(a) * 0.07, 1 - a * 0.05); }, ease.lin);
     st.material = this.material(id); st.visible = true; glow.color.set(TINT[id]?.[1] ?? '#ffe2b8');
     let landed = false;
-    await this.tw.run(0.62, (k) => {
+    await this.tw.run(0.42, (k) => {
       const e = ease.out(k); st.position.lerpVectors(mouth, top, e); st.position.y += Math.sin(k * Math.PI) * 0.45; st.scale.setScalar(0.3 + 0.7 * e);
       st.rotation.set((1 - e) * -5, (1 - e) * 7, (1 - e) * 1.2 - 0.06); glow.position.copy(st.position).setZ(3.4); glow.intensity = e * (GOOD.includes(id) || id in TINT ? 5 : 2);
       if (!landed && k > 0.62) { landed = true; sound.land(); }
@@ -97,7 +97,7 @@ export class BagTray {
   async clear() {
     if (!this.visible) return;
     const y = this.bag.position.y, sy = this.stone.position.y;
-    await this.tw.run(0.24, (k) => { this.bag.position.y = y - k * 4; this.stone.position.y = sy - k * 5; this.stone.scale.setScalar(Math.max(0.01, 1 - k)); this.glow.intensity *= 1 - k; }, ease.in);
+    await this.tw.run(0.15, (k) => { this.bag.position.y = y - k * 4; this.stone.position.y = sy - k * 5; this.stone.scale.setScalar(Math.max(0.01, 1 - k)); this.glow.intensity *= 1 - k; }, ease.in);
     this.visible = false; this.stone.visible = false;
   }
 }

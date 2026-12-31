@@ -1,5 +1,5 @@
 /** Jugador heurístico: mide el equilibrio y recorre partidas completas en las pruebas. */
-import { canPlay, chance, dispatch, engagedWith, legalActions, objectiveReady, poolFor, route } from '../src/core/engine.ts';
+import { canPlay, chance, dispatch, engagedWith, legalActions, objectiveReady, skillFor, route } from '../src/core/engine.ts';
 import { CARDS } from '../src/content/cards.ts';
 import { CREATURES } from '../src/content/creatures.ts';
 import { HEROES } from '../src/content/heroes.ts';
@@ -12,10 +12,8 @@ export function bot(s: GameState): Action {
   const can = (a: Action['a']) => legal.find((x) => x.a === a);
   const p = s.pending;
   if (p?.kind === 'test') {
-    const deep = p.source.t === 'lamp' || p.source.t === 'toll', wants = deep ? 2 : p.test.diff;
-    if (!p.cast) return can('commit') && chance(poolFor(s, p.test.attr, p.source.t) + p.added, wants) < 0.8 ? can('commit')! : { a: 'cast' };
-    const hits = p.dice.filter((d) => d === 'luz').length;
-    return hits < wants && (p.freeRerolls || s.hero.luc > 4) && can('insist') ? { a: 'insist' } : { a: 'accept' };
+    if (!p.stone) return can('commit') && chance(s, skillFor(s, p.test.attr, p.source.t) + p.added, p.test.diff) < 0.75 ? can('commit')! : { a: 'cast' };
+    return (p.freeRerolls || s.hero.luc > 4) && can('insist') ? { a: 'insist' } : { a: 'accept' };
   }
   if (p) return can('choose')!;
   const h = s.hero, def = HEROES[h.id];
@@ -36,10 +34,10 @@ export function bot(s: GameState): Action {
   }
   if (s.actions < 1) return { a: 'end' };
   const bound = engagedWith(s);
-  if (bound.length && !(objectiveReady(s) && s.act === 3 && s.tolls >= 5)) {
+  if (bound.length && !(objectiveReady(s) && s.act === 3 && s.tolls >= SCENARIO.bell.need - 1)) {
     // Golpea si es probable; si no, se zafa y sigue su camino.
     const c = bound.sort((a, b) => a.hp - b.hp)[0]!, d = CREATURES[c.type];
-    const hit = chance(poolFor(s, 'vigor', 'attack'), d.fight), slip = chance(poolFor(s, 'ingenio', 'slip'), d.evade);
+    const hit = chance(s, skillFor(s, 'vigor', 'attack'), d.fight), slip = chance(s, skillFor(s, 'ingenio', 'slip'), d.evade);
     return { a: hit >= 0.5 && (c.hp <= 2 || hit >= slip) ? 'attack' : 'evade', uid: c.uid };
   }
   if (objectiveReady(s)) return { a: 'objective' };

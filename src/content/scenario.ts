@@ -12,8 +12,8 @@ export const SCENARIO = {
     'Debajo del salar, algo dejó de dormir para escuchar.',
   ],
   decipher: { at: 'observatorio' as LocId, ecos: 4 },
-  lamps: { at: ['faro', 'capilla', 'socavon'] as LocId[], need: 2 },
-  bell: { at: 'salar' as LocId, need: 7 },
+  lamps: { at: ['faro', 'capilla', 'socavon'] as LocId[], need: 2, diff: 2 },
+  bell: { at: 'salar' as LocId, need: 5, diff: 3 },
   acts: {
     1: { title: 'Lo que dejó el mar', goal: 'Reúne 4 ecos y descífralos en el Observatorio', button: 'Descifrar' },
     2: { title: 'Tres luces', goal: 'Enciende el Faro, la Capilla y el Socavón', button: 'Encender' },
@@ -32,14 +32,14 @@ export const SCENARIO = {
   },
   /** Etapas de la marea: al cruzar cada parte de la barra, el pueblo cambia. */
   tides: [
-    { at: 1 / 3, title: 'El agua recuerda', text: 'Los pozos se llenan de golpe. Algo sube a mirar quién vive.', effects: [{ k: 'spawn', creature: 'velo', at: 'observatorio' }, { k: 'noise', n: 2, at: 'estacion' }] },
-    { at: 2 / 3, title: 'Línea de naufragio', text: 'La marca del agua ya está sobre las puertas. Por dentro.', effects: [{ k: 'spawn', creature: 'zancuda', at: 'lecho' }, { k: 'luc', n: -1 }] },
+    { at: 1 / 3, title: 'El agua recuerda', text: 'Los pozos se llenan de golpe. Algo sube a mirar quién vive.', effects: [{ k: 'spawn', creature: 'velo', at: 'observatorio' }, { k: 'noise', n: 2, at: 'estacion' }, { k: 'bag', stone: 'campana' }] },
+    { at: 2 / 3, title: 'Línea de naufragio', text: 'La marca del agua ya está sobre las puertas. Por dentro.', effects: [{ k: 'spawn', creature: 'zancuda', at: 'lecho' }, { k: 'bag', stone: 'm3' }] },
   ] as { at: number; title: string; text: string; effects: Effect[] }[],
   xp: { act: 1, win: 2 },
   difficulty: {
     calma: { tideMax: 20, maxFoes: 2, start: [{ type: 'salobre', at: 'lecho' }] },
-    vigilia: { tideMax: 16, maxFoes: 4, start: [{ type: 'salobre', at: 'lecho' }, { type: 'salobre', at: 'salar' }] },
-    naufragio: { tideMax: 15, maxFoes: 5, start: [{ type: 'salobre', at: 'lecho' }, { type: 'zancuda', at: 'salar' }] },
+    vigilia: { tideMax: 18, maxFoes: 3, start: [{ type: 'salobre', at: 'lecho' }, { type: 'salobre', at: 'salar' }] },
+    naufragio: { tideMax: 16, maxFoes: 4, start: [{ type: 'salobre', at: 'lecho' }, { type: 'zancuda', at: 'salar' }] },
   } satisfies Record<Difficulty, { tideMax: number; maxFoes: number; start: { type: CreatureId; at: LocId }[] }>,
 };
 
@@ -57,13 +57,13 @@ export const TIDE_CARDS: TideCard[] = [
   { id: 'perros', title: 'Los perros del muelle', text: 'Ladran todos a la vez. Callan todos a la vez.', effects: [{ k: 'noise', n: 2, at: 'muelle' }] },
   { id: 'resaca', title: 'Resaca', text: 'El lecho devuelve cosas que nadie perdió.', effects: [{ k: 'ecosAt', at: 'lecho', n: 2 }, { k: 'ecosAt', at: 'muelle', n: 1 }] },
   { id: 'telegrama', title: 'Telegrama en blanco', text: 'Llegó firmado con tu letra.', effects: [{ k: 'ecosAt', at: 'estacion', n: 1 }, { k: 'ecosAt', at: 'observatorio', n: 1 }] },
-  { id: 'salojos', title: 'Sal en los ojos', text: 'El viento cambia de lado y te encuentra de frente.', test: { attr: 'vigor', diff: 2 }, rule: 'Vigor 2 o pierdes 2 de cuerpo', effects: [{ k: 'hp', n: -2 }] },
-  { id: 'coro', title: 'Coro bajo las tablas', text: 'Cantan en voz baja. Se saben tu canción.', test: { attr: 'temple', diff: 2 }, rule: 'Temple 2 o pierdes 2 de lucidez', effects: [{ k: 'luc', n: -2 }] },
-  { id: 'grieta', title: 'El suelo se abre', text: 'Una grieta fina, muy recta, justo hacia tus pies.', test: { attr: 'ingenio', diff: 2 }, rule: 'Ingenio 2 o pierdes 1 de cuerpo y 1 acción', effects: [{ k: 'hp', n: -1 }, { k: 'actions', n: -1 }] },
-  { id: 'arenosa', title: 'Bolsillos llenos de arena', text: 'Pesan más que ayer. No recuerdas haberlos llenado.', test: { attr: 'ingenio', diff: 1 }, rule: 'Ingenio 1 o pierdes 3 fichas', effects: [{ k: 'coins', n: -3 }] },
-  { id: 'olvido', title: '¿Qué venías a hacer?', text: 'La pregunta es tuya. La voz, no.', test: { attr: 'temple', diff: 1 }, rule: 'Temple 1 o descartas 2 cartas al azar', effects: [{ k: 'discard', n: 2 }] },
-  { id: 'fondo', title: 'Frío de fondo', text: 'Es el frío que hace donde no llega la luz.', test: { attr: 'vigor', diff: 1 }, rule: 'Vigor 1 o el frío se queda contigo', effects: [{ k: 'burden', id: 'frio' }] },
-  { id: 'igual', title: 'Alguien habla como tú', text: 'Está detrás de la puerta y sabe tu apodo de niño.', test: { attr: 'temple', diff: 2 }, rule: 'Temple 2 o la voz se queda contigo', effects: [{ k: 'burden', id: 'voz' }] },
+  { id: 'salojos', title: 'Sal en los ojos', text: 'El viento cambia de lado y te encuentra de frente.', test: { attr: 'vigor', diff: 3 }, rule: 'Vigor 3 o pierdes 2 de cuerpo', effects: [{ k: 'hp', n: -2 }] },
+  { id: 'coro', title: 'Coro bajo las tablas', text: 'Cantan en voz baja. Se saben tu canción.', test: { attr: 'temple', diff: 3 }, rule: 'Temple 3 o pierdes 2 de lucidez', effects: [{ k: 'luc', n: -2 }] },
+  { id: 'grieta', title: 'El suelo se abre', text: 'Una grieta fina, muy recta, justo hacia tus pies.', test: { attr: 'ingenio', diff: 3 }, rule: 'Ingenio 3 o pierdes 1 de cuerpo y 1 acción', effects: [{ k: 'hp', n: -1 }, { k: 'actions', n: -1 }] },
+  { id: 'arenosa', title: 'Bolsillos llenos de arena', text: 'Pesan más que ayer. No recuerdas haberlos llenado.', test: { attr: 'ingenio', diff: 2 }, rule: 'Ingenio 2 o pierdes 3 fichas', effects: [{ k: 'coins', n: -3 }] },
+  { id: 'olvido', title: '¿Qué venías a hacer?', text: 'La pregunta es tuya. La voz, no.', test: { attr: 'temple', diff: 2 }, rule: 'Temple 2 o descartas 2 cartas al azar', effects: [{ k: 'discard', n: 2 }] },
+  { id: 'fondo', title: 'Frío de fondo', text: 'Es el frío que hace donde no llega la luz.', test: { attr: 'vigor', diff: 2 }, rule: 'Vigor 2 o el frío se queda contigo', effects: [{ k: 'burden', id: 'frio' }] },
+  { id: 'igual', title: 'Alguien habla como tú', text: 'Está detrás de la puerta y sabe tu apodo de niño.', test: { attr: 'temple', diff: 3 }, rule: 'Temple 3 o la voz se queda contigo', effects: [{ k: 'burden', id: 'voz' }] },
   { id: 'calma', title: 'Calma chicha', text: 'Por un momento, nada escucha.', effects: [{ k: 'hush' }] },
   { id: 'salto', title: 'Pulso de fondo', text: 'La marea sube dos veces.', effects: [{ k: 'tide', n: 1 }], from: 2 },
 ];

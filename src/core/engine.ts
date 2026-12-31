@@ -1,11 +1,12 @@
 import type {
-  Action, Attr, CardId, Creature, CreatureId, Difficulty, Effect, Face, GameEvent, GameState, HeroId,
-  InPlay, LocId, Outcome, TestKind, TestSource, TestSpec,
+  Action, Attr, CardId, Creature, CreatureId, Difficulty, Effect, GameEvent, GameState, HeroId,
+  InPlay, LocId, Outcome, StoneId, TestKind, TestSource, TestSpec,
 } from './types.ts';
 import { nextRandom } from './rng.ts';
 import { HEROES } from '../content/heroes.ts';
 import { CREATURES } from '../content/creatures.ts';
 import { CARDS, isBurden, poolOf, COMMON_WEAKNESSES, DECKS } from '../content/cards.ts';
+import { BAGS, STONES } from '../content/stones.ts';
 import { LOCATIONS, LOC_IDS } from '../content/locations.ts';
 import { ENCOUNTERS } from '../content/encounters.ts';
 import { SCENARIO, TIDE_CARDS } from '../content/scenario.ts';
@@ -14,7 +15,8 @@ import { SCENARIO, TIDE_CARDS } from '../content/scenario.ts';
  * Motor de reglas. `dispatch` es puro: recibe un estado y una acción y devuelve
  * un estado nuevo junto con los eventos que la escena debe reproducir.
  */
-const FACES: Face[] = ['luz', 'luz', 'luz', 'sal', 'sal', 'ojo'];
+/** Superar una prueba por este margen es un acierto holgado: rinde el doble. */
+export const WIDE = 2;
 const ENC = new Map(ENCOUNTERS.map((e) => [e.id, e]));
 const TIDE = new Map(TIDE_CARDS.map((c) => [c.id, c]));
 export const encounterById = (id: string) => ENC.get(id)!;
@@ -196,6 +198,7 @@ class Run {
         case 'noise': this.noise(f.n, f.at); break;
         case 'ecosAt': this.s.ecosAt[f.at] += f.n; this.emit({ e: 'ecosAt', at: f.at, n: f.n }); break;
         case 'card': this.find(f.id); break;
+        case 'bag': this.s.bag.push(f.stone); this.emit({ e: 'bag', stone: f.stone }); break;
         case 'burden': this.burden(f.id); break;
         case 'coins': this.coins(f.n); break;
         case 'draw': this.draw(f.n); break;
@@ -229,70 +232,60 @@ class Run {
   }
 
   // ---------- pruebas ----------
-  /** Abre una prueba. Si no hay nada que comprometer, los dados salen de inmediato. */
+  /** Abre una prueba. Si no hay nada que comprometer, la piedra sale de inmediato. */
   roll(test: TestSpec, source: TestSource) {
     if (this.s.over) return;
     const freeRerolls = this.hero.id === 'elvira' && this.hero.freeReroll ? 1 : 0;
-    this.s.pending = { kind: 'test', test, dice: [], source, freeRerolls, cast: false, added: 0, committed: [] };
+    this.s.pending = { kind: 'test', test, source, freeRerolls, stone: null, insisted: false, skill: 0, added: 0, committed: [] };
     if (!this.hero.hand.some((c) => matching(c, test.attr))) this.cast();
   }
-  /** Compromete una carta: un dado más por cada símbolo que coincida. */
+  /** Compromete una carta: suma 1 por cada símbolo que coincida. */
   commit(i: number) {
     const p = this.test(), added = matching(this.hero.hand[i]!, p.test.attr), id = this.toDiscard(i, false);
     p.added += added; p.committed.push(id);
     this.emit({ e: 'commit', id, added });
   }
-  cast() {
+  cast(again = false) {
     const p = this.test();
-    p.dice = Array.from({ length: poolFor(this.s, p.test.attr, p.source.t) + p.added }, () => this.pick(FACES));
-    p.cast = true; this.hero.boost = 0;
-    this.emit({ e: 'roll', dice: [...p.dice], test: p.test, source: p.source });
-    // Si ya no queda nada que repetir, la prueba se resuelve sola.
-    if (!p.dice.includes('sal')) this.accept();
+    if (!again) { p.skill = skillFor(this.s, p.test.attr, p.source.t) + p.added; this.hero.boost = 0; }
+    p.stone = this.pick(this.s.bag);
+    const ok = passes(this.s, p.skill, p.test.diff, p.stone);
+    this.emit({ e: 'stone', stone: p.stone, mod: stoneMod(this.s, p.stone), skill: p.skill, diff: p.test.diff, ok, again, attr: p.test.attr });
+    // Lo que haga la piedra solo ocurre si te quedas con ella. Sin nada que decidir, se resuelve sola.
+    if (ok || !canInsist(this.s)) this.accept();
   }
   test() {
     const p = this.s.pending;
     if (p?.kind !== 'test') throw new RuleError('No hay prueba en curso');
     return p;
   }
+  /** Devuelve la piedra y saca otra: una vez por prueba, a cambio de lucidez. */
   insist() {
     const p = this.test();
-    if (!canInsist(this.s)) throw new RuleError('No puedes insistir');
-    if (p.freeRerolls > 0) {
-      p.freeRerolls--;
-      this.hero.freeReroll = false;
-    } else {
-      this.luc(-1);
-    }
+    if (p.freeRerolls > 0) { p.freeRerolls--; this.hero.freeReroll = false; }
+    else { p.insisted = true; this.luc(-1); }
     this.s.stats.insisted++;
-    const changed: number[] = [];
-    p.dice = p.dice.map((f, i) => {
-      if (f !== 'sal') return f;
-      changed.push(i);
-      return this.pick(FACES);
-    });
-    this.emit({ e: 'reroll', dice: [...p.dice], changed });
-    if (!p.dice.includes('sal')) this.accept();
+    this.cast(true);
   }
   accept() {
-    const { source, test, dice, committed } = this.test();
-    this.s.pending = null;
-    const hits = dice.filter((f) => f === 'luz').length;
-    const eyes = dice.filter((f) => f === 'ojo').length;
-    const ok = hits >= test.diff;
-    this.emit({ e: 'result', ok, hits, source });
-    if (eyes && this.hero.id !== 'bautista') this.noise(eyes);
+    const { source, test, committed, skill, stone } = this.test(), s = this.s;
+    const ok = passes(s, skill, test.diff, stone!), margin = skill + stoneMod(s, stone!) - test.diff;
+    s.pending = null;
+    this.emit({ e: 'result', ok, margin, source });
+    if (stone === 'ojo' && this.hero.id !== 'bautista') this.noise(1);
+    if (stone === 'campana' && !ok) this.luc(-1);
+    if (stone === 'ancla') this.apply(HEROES[this.hero.id].anchor.effects);
     if (ok) for (const c of committed) this.apply(CARDS[c].win ?? []);
-    if (!this.s.over) this.resolve(source, ok, hits, test.diff);
+    if (!s.over) this.resolve(source, ok, margin >= WIDE ? 2 : 1);
     this.checkAct();
   }
-  resolve(source: TestSource, ok: boolean, hits: number, diff: number) {
+  /** `n` es lo que rinde un acierto: 1, o 2 si fue holgado. */
+  resolve(source: TestSource, ok: boolean, n: number) {
     const s = this.s;
     switch (source.t) {
       case 'search': {
-        // Un acierto holgado encuentra más.
-        const n = ok ? Math.min(hits > diff ? 2 : 1, s.ecosAt[this.hero.loc]) : 0;
-        if (n) { s.ecosAt[this.hero.loc] -= n; this.eco(n); }
+        const found = ok ? Math.min(n, s.ecosAt[this.hero.loc]) : 0;
+        if (found) { s.ecosAt[this.hero.loc] -= found; this.eco(found); }
         break;
       }
       case 'attack': {
@@ -300,12 +293,12 @@ class Run {
         let extra = 0, damage = this.hero.id === 'mateo' ? 1 : 0;
         for (const p of [...this.hero.play]) {
           const d = CARDS[p.id];
-          if (!d.dice?.on.includes('attack')) continue;
+          if (!d.bonus?.on.includes('attack')) continue;
           extra += d.attackNoise ?? 0; damage += d.damage ?? 0;
           if (d.uses && --p.uses <= 0) { this.leavePlay(p); this.emit({ e: 'discard', id: p.id }); }
         }
         this.noise(1 + extra);
-        if (c && ok) this.hurt(c, damage + (hits > diff ? 2 : 1));
+        if (c && ok) this.hurt(c, damage + n);
         else if (c && CREATURES[c.type].fierce && !c.stun) this.strike(c);
         break;
       }
@@ -320,18 +313,20 @@ class Run {
         this.dawn();
         break;
       case 'lamp': {
-        if (!hits) break;
+        if (!ok) break;
         const at = this.hero.loc;
-        const progress = Math.min(SCENARIO.lamps.need, (s.lamps[at] ?? 0) + hits);
+        const progress = Math.min(SCENARIO.lamps.need, (s.lamps[at] ?? 0) + n);
         s.lamps[at] = progress;
         this.emit({ e: 'lamp', at, progress, lit: progress >= SCENARIO.lamps.need });
+        // Cada luz encendida pone algo bueno en la bolsa.
+        if (progress >= SCENARIO.lamps.need) this.apply([{ k: 'bag', stone: 'mas' }]);
         break;
       }
       case 'toll':
         this.noise(1);
-        if (!hits) break;
-        s.tolls = Math.min(SCENARIO.bell.need, s.tolls + hits);
-        this.emit({ e: 'toll', total: s.tolls, n: hits });
+        if (!ok) break;
+        s.tolls = Math.min(SCENARIO.bell.need, s.tolls + n);
+        this.emit({ e: 'toll', total: s.tolls, n });
         if (s.tolls >= SCENARIO.bell.need) { s.stats.xp += SCENARIO.xp.win; this.end('victoria'); }
         break;
       case 'choice': {
@@ -528,8 +523,8 @@ class Run {
       case 'objective':
         this.spend(); if (s.over) break;
         if (s.act === 1) { this.eco(-SCENARIO.decipher.ecos); this.advance(2); }
-        else if (s.act === 2) this.roll({ attr: 'temple', diff: 1 }, { t: 'lamp' });
-        else this.roll({ attr: 'temple', diff: 1 }, { t: 'toll' });
+        else if (s.act === 2) this.roll({ attr: 'temple', diff: SCENARIO.lamps.diff }, { t: 'lamp' });
+        else this.roll({ attr: 'temple', diff: SCENARIO.bell.diff }, { t: 'toll' });
         break;
       case 'play': {
         const id = this.hero.hand.splice(a.i, 1)[0]!, c = CARDS[id];
@@ -588,28 +583,31 @@ const ROUTES = (() => {
 })();
 export const route = (from: LocId, to: LocId): LocId[] => ROUTES.get(`${from}>${to}`)!;
 
-export function poolFor(s: GameState, attr: Attr, on: TestKind): number {
+/** Tu valor en una prueba, antes de comprometer cartas y sacar la piedra. */
+export function skillFor(s: GameState, attr: Attr, on: TestKind): number {
   const bonus = s.hero.boost + s.hero.play.reduce((a, p) => {
-    const d = CARDS[p.id].dice;
+    const d = CARDS[p.id].bonus;
     return a + (d?.on.includes(on) ? d.n : 0);
   }, 0);
   const power = s.hero.id === 'ines' && (on === 'lamp' || on === 'toll') ? 1 : 0;
-  return Math.max(1, HEROES[s.hero.id].attrs[attr] + bonus + power);
+  return Math.max(0, HEROES[s.hero.id].attrs[attr] + bonus + power);
 }
-/** Probabilidad de sacar al menos `diff` luces con `n` dados. */
-export function chance(n: number, diff: number): number {
-  const p = FACES.filter((f) => f === 'luz').length / FACES.length;
-  let miss = 0;
-  for (let k = 0, c = 1; k < diff && k <= n; k++) { miss += c * p ** k * (1 - p) ** (n - k); c = (c * (n - k)) / (k + 1); }
-  return 1 - miss;
+/** Lo que suma o resta una piedra ahora mismo. */
+export function stoneMod(s: GameState, id: StoneId): number {
+  if (id === 'campana') return STONES.campana.mod - s.stage;
+  if (id === 'ojo' && s.hero.id === 'bautista') return 0;
+  return STONES[id].mod;
 }
+const passes = (s: GameState, skill: number, diff: number, id: StoneId) => id !== 'hondo' && skill + stoneMod(s, id) >= diff;
+/** Probabilidad exacta de superar una prueba con la bolsa actual. */
+export const chance = (s: GameState, skill: number, diff: number) => s.bag.filter((x) => passes(s, skill, diff, x)).length / s.bag.length;
 /** Criaturas despiertas en tu mismo lugar: te traban hasta que las hieres, las ciegas o te zafas. */
 export const engagedWith = (s: GameState) => s.creatures.filter((c) => c.loc === s.hero.loc && !c.stun);
 
 export function canInsist(s: GameState): boolean {
   const p = s.pending;
-  if (p?.kind !== 'test' || !p.cast || !p.dice.includes('sal')) return false;
-  return p.freeRerolls > 0 || s.hero.luc > 1;
+  if (p?.kind !== 'test' || !p.stone || passes(s, p.skill, p.test.diff, p.stone)) return false;
+  return p.freeRerolls > 0 || (!p.insisted && s.hero.luc > 1);
 }
 
 /** Símbolos de una carta que sirven para una prueba. */
@@ -630,7 +628,7 @@ export function isLegal(s: GameState, a: Action): boolean {
   if (s.pending) {
     if (s.pending.kind === 'test') {
       const hand = s.hero.hand, attr = s.pending.test.attr;
-      if (!s.pending.cast) return a.a === 'cast' || (a.a === 'commit' && a.i in hand && matching(hand[a.i]!, attr) > 0);
+      if (!s.pending.stone) return a.a === 'cast' || (a.a === 'commit' && a.i in hand && matching(hand[a.i]!, attr) > 0);
       return a.a === 'accept' || (a.a === 'insist' && canInsist(s));
     }
     if (a.a !== 'choose') return false;
@@ -688,7 +686,7 @@ export function newGame(heroId: HeroId, difficulty: Difficulty, seed: number, ba
   const def = HEROES[heroId];
   const cfg = SCENARIO.difficulty[difficulty];
   const s: GameState = {
-    v: 3, rng: seed | 0, difficulty, round: 1, actions: SCENARIO.actionsPerRound,
+    v: 4, bag: [...BAGS[difficulty]], rng: seed | 0, difficulty, round: 1, actions: SCENARIO.actionsPerRound,
     tide: 0, tideMax: cfg.tideMax, stage: 0, act: 1, lamps: {}, tolls: 0,
     hero: { id: heroId, hp: def.hp - (bag.scarHp ?? 0), luc: def.luc - (bag.scarLuc ?? 0), loc: SCENARIO.start, play: [], hand: [], deck: [...(bag.deck ?? DECKS[heroId].cards), DECKS[heroId].weakness], discard: [], coins: SCENARIO.startCoins, boost: 0, ecos: 0, freeReroll: true },
     creatures: [], nextUid: 1, noise: {},

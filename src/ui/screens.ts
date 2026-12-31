@@ -69,7 +69,7 @@ export class Screens {
   help(onClose: () => void) {
     const row = (i: Parameters<typeof icon>[0], t: string) => el('li', '', [el('span', '', [], icon(i)), el('p', '', [t])]);
     this.put('help', [el('ul', '', [
-      row('luz', 'Cada luz es un acierto; cada ojo hace ruido. Antes de lanzar, compromete cartas con el símbolo de la prueba. Después puedes insistir por 1 de lucidez.'),
+      row('bolsa', 'En una prueba sacas una piedra: se suma a tu valor y debes igualar la dificultad. Antes compromete cartas; si fallas, paga 1 de lucidez por otra piedra.'),
       row('mano', 'Jugar una carta cuesta fichas y una acción. Las pericias no se juegan: se comprometen en las pruebas.'),
       row('farol', 'Los apoyos se quedan contigo: dos en las manos, y uno en cuerpo, amuleto y compañía. Los sucesos se usan una vez.'),
       row('apagada', 'Las debilidades llegan al robar y las adversidades, de noche. Algunas te pesan hasta que las sueltas.'),

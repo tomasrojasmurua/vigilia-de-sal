@@ -102,7 +102,7 @@ export class Game {
     if (intro) { this.stage.focus(s.hero.loc, { lag: 0.5 }); for (const t of SCENARIO.intro) await this.hud.read('', t); }
     this.stage.focus(s.hero.loc, { lag: 2 });
     this.busy = false; this.refresh();
-    if (s.pending?.kind === 'test' && s.pending.cast) await this.stage.dice.roll(s.pending.dice, () => this.audio.die());
+    if (s.pending?.kind === 'test' && s.pending.stone) await this.stage.bag.draw(s.pending.stone, false, { stir: () => {}, land: () => this.audio.die() });
     this.hint('mano', 'Toca tus cartas para jugarlas'); this.hint('mover', 'Toca un lugar vecino para moverte');
   }
 
@@ -116,7 +116,7 @@ export class Game {
     this.state = state; storage.saveGame(state.over ? null : state);
     if (state.over) { const d = storage.diary(), id = state.hero.id; d[id] = settle(pageOf(d, id), state); storage.saveDiary(d); }
     if (a.a === 'special') this.specialSound(s);
-    if (a.a !== 'insist' && a.a !== 'commit') this.hud.hidePanel();
+    if (a.a !== 'insist' && a.a !== 'commit' && a.a !== 'cast') this.hud.hidePanel();
     this.hud.render({ ...state, pending: null, tolls: state.tolls, hero: { ...state.hero, hp: s.hero.hp, luc: s.hero.luc, ecos: s.hero.ecos, coins: s.hero.coins, hand: a.a === 'redraw' ? [] : state.hero.hand.slice(0, Math.max(0, state.hero.hand.length - events.filter((e) => e.e === 'card').length)) }, tide: s.tide, creatures: s.creatures.filter((c) => state.creatures.some((n) => n.uid === c.uid) || events.some((e) => e.e === 'hurt' && e.uid === c.uid)) }, true);
     this.clearMarks();
     try { await this.director.play(events, state); } catch (e) { console.error(e); }
@@ -125,11 +125,11 @@ export class Game {
     this.refresh();
     if (!state.pending && state.ecosAt[state.hero.loc] > 0 && state.act === 1) this.hint('investigar', 'Investiga para reunir ecos');
     if (!state.pending && state.actions) this.hint('mover', 'Toca un lugar vecino para moverte');
-    if (state.pending?.kind === 'test' && !state.pending.cast) this.hint('reforzar', 'Toca las cartas iluminadas para sumar dados');
+    if (state.pending?.kind === 'test' && !state.pending.stone) this.hint('reforzar', 'Toca las cartas iluminadas para subir tu valor');
     if (!state.pending && !state.actions) this.hint('fin', 'Sin acciones: termina la ronda');
   }
   private specialSound(s: GameState) { if (s.hero.loc === 'muelle') this.audio.horn(); else if (s.hero.loc === 'faro') this.audio.lamp(); else this.audio.card(); }
-  private refresh() { const s = this.state!; this.hud.render(s, false); this.marks(); }
+  private refresh() { const s = this.state!; if (s.pending?.kind === 'test') void this.stage.bag.open(); this.hud.render(s, false); this.marks(); }
   private clearMarks() { for (const l of LOC_IDS) this.stage.marks.set(l, { reach: 0, aim: 0 }); }
   private marks() {
     const s = this.state!, can = !s.pending && s.actions > 0;
@@ -164,7 +164,7 @@ export class Game {
       // La calidad cambia búferes y texturas: se guarda la partida y se recarga.
       onQuality: (q) => { this.prefs.quality = q; storage.savePrefs(this.prefs); location.reload(); },
       onHelp: () => this.screens.help(close),
-      onQuit: () => { if (this.busy) { close(); return; } void this.stage.dice.clear(); void this.stage.fade(0, 0.4).then(() => { this.title(); return this.stage.fade(1, 0.8); }); },
+      onQuit: () => { if (this.busy) { close(); return; } void this.stage.bag.clear(); void this.stage.fade(0, 0.4).then(() => { this.title(); return this.stage.fade(1, 0.8); }); },
     });
   }
 

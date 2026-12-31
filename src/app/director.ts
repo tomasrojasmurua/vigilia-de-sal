@@ -3,6 +3,7 @@ import { tideCardById } from '../core/engine.ts';
 import type { GameEvent, GameState, LocId } from '../core/types.ts';
 import { HEROES } from '../content/heroes.ts';
 import { CARDS, isBurden } from '../content/cards.ts';
+import { STONES } from '../content/stones.ts';
 import { SCENARIO } from '../content/scenario.ts';
 import type { Stage } from '../render/stage.ts';
 import type { Hud } from '../ui/hud.ts';
@@ -62,13 +63,15 @@ export class Director {
     const { stage, audio, hud } = this, tw = stage.tw;
     switch (e.e) {
       case 'walk': this.here = e.to; for (const l of Object.keys(s.ecosAt) as LocId[]) stage.marks.set(l, { reach: 0 }); await stage.walkHero(e.from, e.to, () => audio.step()); break;
-      case 'roll': audio.card(); await stage.dice.roll(e.dice, () => audio.die()); break;
-      case 'reroll': await stage.dice.reroll(e.dice, e.changed, () => audio.die()); break;
+      case 'stone':
+        hud.showSum(e); await stage.bag.draw(e.stone, e.again, { stir: () => audio.card(), land: () => { audio.die(); hud.showSum(e, true); if (e.stone === 'hondo') { audio.unravel(); stage.dread = Math.max(stage.dread, 0.5); } } });
+        if (e.stone === 'ojo' || e.stone === 'campana' || e.stone === 'ancla' || e.stone === 'hondo') this.hint(`piedra-${e.stone}`, `${STONES[e.stone].name}: ${e.stone === 'ancla' ? `+1, y ${HEROES[s.hero.id].anchor.text}` : STONES[e.stone].text}`);
+        await tw.wait(e.ok ? 0.55 : 0.4); break;
+      case 'bag': audio.die(); await stage.bag.draw(e.stone, false, { stir: () => {}, land: () => audio.die() }); this.hint('bolsa', 'Una piedra nueva cae en tu bolsa'); await tw.wait(0.7); await stage.bag.clear(); break;
       case 'result': {
-        hud.hidePanel(); await tw.wait(0.28);
-        const good = e.source.t === 'lamp' || e.source.t === 'toll' ? e.hits > 0 : e.ok;
-        if (good) audio.success(); else audio.fail();
-        await stage.dice.clear();
+        hud.hidePanel();
+        if (e.ok) audio.success(); else audio.fail();
+        await stage.bag.clear();
         if (e.source.t === 'attack') await stage.heroStrike(e.source.uid, () => { if (e.ok) audio.hit(); else audio.step(0.5); });
         break;
       }

@@ -10,11 +10,11 @@ Puerto Ánimas, 1927. El mar se retiró anoche y no volvió. Mundo, personajes, 
 2. Enciende el Faro, la Capilla y el Socavón.
 3. Tañe la campana del Salar antes de que la marea se complete.
 
-Las criaturas van hacia el ruido. Atacar hace ruido, los ojos en los dados hacen ruido, y tú puedes hacerlo en otra parte a propósito.
+Las criaturas van hacia el ruido. Atacar hace ruido, la piedra del Ojo hace ruido, y tú puedes hacerlo en otra parte a propósito.
 
 Cada investigador tiene un mazo de 20 cartas y dos debilidades. Los **apoyos** se quedan en juego, los **sucesos** se usan una vez, las **pericias** se comprometen en las pruebas, y las **debilidades** actúan solas al robarlas.
 
-- **Pruebas:** antes de lanzar los dados puedes comprometer cartas con el símbolo de la prueba. Cada símbolo suma un dado.
+- **Pruebas:** sacas una piedra de la bolsa, se suma a tu valor y debes igualar la dificultad. Antes puedes comprometer cartas con el símbolo de la prueba; cada símbolo suma 1. La bolsa cambia durante la noche: cada luz echa una piedra buena y cada etapa de la marea, una mala.
 - **Criaturas:** la que está en tu lugar te traba. Todo lo que no sea atacar o zafarte te cuesta un golpe, y si te vas te sigue.
 - **Marea:** sube cada noche y cambia el pueblo al cruzar dos marcas. Cada noche trae una carta: criaturas, sucesos del pueblo o adversidades que hay que superar.
 - **Entre partidas:** la experiencia mejora cartas, el mazo se puede cambiar, y caer deja cicatrices. Se guarda en el navegador (`src/core/diary.ts`).
@@ -37,7 +37,7 @@ npm run bake       # vuelve a esculpir modelos y mundo (solo si cambias tools/)
 | `src/content` | Investigadores, cartas y mazos, criaturas, lugares, encuentros y escenario. Solo datos. |
 | `src/core` | Motor de reglas puro: `dispatch(estado, acción) → { estado, eventos }`. Sin gráficos. |
 | `src/app` | `director.ts` convierte eventos en cámara, animación y sonido. `game.ts` une todo. |
-| `src/render` | Escena, materiales, posproceso, dados, animación. |
+| `src/render` | Escena, materiales, posproceso, bolsa, animación. |
 | `src/audio` | Música y efectos sintetizados en vivo. |
 | `src/ui` | Interfaz sobre la escena. |
 | `tools` | Esculturas y mundo como código, que se hornean a `src/assets`. |

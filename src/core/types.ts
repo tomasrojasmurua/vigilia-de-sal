@@ -1,8 +1,8 @@
 /** Contratos del juego. Este módulo no depende de render, audio ni interfaz. */
 
 export type Attr = 'vigor' | 'ingenio' | 'temple';
-/** Caras del dado de sal: luz = éxito, sal = nada, ojo = suma ruido y no se repite. */
-export type Face = 'luz' | 'sal' | 'ojo';
+/** Piedras de la bolsa: números, y cuatro signos que hacen algo más. */
+export type StoneId = 'mas' | 'cero' | 'm1' | 'm2' | 'm3' | 'm4' | 'ojo' | 'campana' | 'ancla' | 'hondo';
 
 export type LocId =
   | 'faro' | 'lecho' | 'muelle' | 'pulperia' | 'capilla'
@@ -29,6 +29,8 @@ export type Effect =
   | { k: 'noise'; n: number; at?: LocId }
   | { k: 'ecosAt'; at: LocId; n: number }
   | { k: 'card'; id?: CardId }
+  /** Echa una piedra en la bolsa para el resto de la noche. */
+  | { k: 'bag'; stone: StoneId }
   /** Deja una carga encima del investigador hasta que la suelte. */
   | { k: 'burden'; id: CardId }
   | { k: 'spawn'; creature: CreatureId; at?: LocId }
@@ -52,7 +54,9 @@ export interface Encounter { id: string; loc: LocId; text: string; choices: Choi
 
 export interface HeroDef {
   id: HeroId; name: string; role: string; hp: number; luc: number;
-  attrs: Record<Attr, number>; power: string; line: string;
+  attrs: Record<Attr, number>; power: string;
+  /** Lo que hace al sacar el Ancla. */
+  anchor: { text: string; effects: Effect[] }; line: string;
 }
 export interface CreatureDef {
   id: CreatureId; name: string; hp: number; speed: number;
@@ -61,7 +65,7 @@ export interface CreatureDef {
   hunts?: boolean;
   /** Ruido que hace cada noche en su lugar. */
   tolls?: number;
-  /** Aciertos para herirla y para zafarse de ella. */
+  /** Dificultad para herirla y para zafarse de ella. */
   fight: number; evade: number;
   /** Devuelve el golpe si fallas al atacar, o al zafarte. */
   fierce?: boolean; alert?: boolean;
@@ -80,8 +84,8 @@ export interface CardDef {
   icons: Attr[];
   /** Exclusiva de un investigador. */
   hero?: HeroId;
-  /** Dados extra para ciertas pruebas mientras está en juego. */
-  dice?: { on: TestKind[]; n: number };
+  /** Suma a tu valor en ciertas pruebas mientras está en juego. */
+  bonus?: { on: TestKind[]; n: number };
   /** Cargas. Las de ataque se gastan solas. */
   uses?: number;
   daily?: boolean;
@@ -120,9 +124,9 @@ export type TestSource =
 
 export type Pending =
   | { kind: 'encounter'; id: string }
-  | { kind: 'test'; test: TestSpec; dice: Face[]; source: TestSource; freeRerolls: number;
-      /** Antes de lanzar se comprometen cartas; después solo queda insistir. */
-      cast: boolean; added: number; committed: CardId[] };
+  | { kind: 'test'; test: TestSpec; source: TestSource; freeRerolls: number;
+      /** Antes de meter la mano en la bolsa se comprometen cartas; después solo queda insistir. */
+      stone: StoneId | null; insisted: boolean; skill: number; added: number; committed: CardId[] };
 
 export interface Hero {
   id: HeroId; hp: number; luc: number; loc: LocId; play: InPlay[]; hand: CardId[]; deck: CardId[]; discard: CardId[]; coins: number; boost: number; ecos: number; freeReroll: boolean;
@@ -130,7 +134,7 @@ export interface Hero {
 export type Outcome = 'victoria' | 'cuerpo' | 'mente' | 'marea';
 
 export interface GameState {
-  v: 3;
+  v: 4;
   rng: number;
   difficulty: Difficulty;
   round: number;
@@ -143,6 +147,7 @@ export interface GameState {
   lamps: Partial<Record<LocId, number>>;
   tolls: number;
   hero: Hero;
+  bag: StoneId[];
   creatures: Creature[];
   nextUid: number;
   noise: Partial<Record<LocId, number>>;
@@ -168,9 +173,9 @@ export type Action =
 /** Todo lo que ocurre se narra como eventos; la escena los reproduce en orden. */
 export type GameEvent =
   | { e: 'walk'; from: LocId; to: LocId }
-  | { e: 'roll'; dice: Face[]; test: TestSpec; source: TestSource }
-  | { e: 'reroll'; dice: Face[]; changed: number[] }
-  | { e: 'result'; ok: boolean; hits: number; source: TestSource }
+  | { e: 'stone'; stone: StoneId; mod: number; skill: number; diff: number; ok: boolean; again: boolean; attr: Attr }
+  | { e: 'bag'; stone: StoneId }
+  | { e: 'result'; ok: boolean; margin: number; source: TestSource }
   | { e: 'noise'; at: LocId; n: number }
   | { e: 'hush' }
   | { e: 'hp' | 'luc' | 'eco' | 'actions'; n: number }

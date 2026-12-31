@@ -3,7 +3,7 @@ import type { Creature, CreatureId, HeroId, LocId } from '../core/types.ts';
 import { LOC_IDS } from '../content/locations.ts';
 import { animate, newPose, type Pose, type Species } from './animate.ts';
 import { CameraRig } from './camera.ts';
-import { DiceTray } from './dice.ts';
+import { BagTray } from './bag.ts';
 import { buildFigure, parseFigure, type Figure, type FigureAsset } from './figure.ts';
 import { beacon, Dust, Echoes, Marks, sky, Sparks } from './fx.ts';
 import { LampMap, type LampSpec } from './lampmap.ts';
@@ -32,7 +32,7 @@ const SLOTS: [number, number][] = [[-1.25, -0.25], [1.25, -0.2], [-0.85, 1.15], 
 export class Stage {
   readonly tw = new Tweens();
   readonly rig = new CameraRig();
-  readonly dice = new DiceTray(this.tw);
+  readonly bag = new BagTray(this.tw);
   readonly scene = new THREE.Scene();
   world!: WorldInfo;
   marks!: Marks;
@@ -291,7 +291,7 @@ export class Stage {
     const W = Math.floor(w * dpr), H = Math.floor(h * dpr);
     this.post.resize(W, H); this.pointScale.value = H / 390;
     // Un encuadre constante en vertical, algo más abierto en pantallas poco anchas.
-    this.rig.cam.aspect = this.dice.cam.aspect = w / h; this.rig.cam.fov = w / h < 1.6 ? 36 : 30; this.rig.cam.updateProjectionMatrix(); this.dice.cam.updateProjectionMatrix();
+    this.rig.cam.aspect = this.bag.cam.aspect = w / h; this.rig.cam.fov = w / h < 1.6 ? 36 : 30; this.rig.cam.updateProjectionMatrix(); this.bag.cam.updateProjectionMatrix();
   }
   /** Ajusta la resolución según el tiempo real por cuadro: antes nitidez que tirones, pero nunca tirones. */
   private adapt(ms: number) {
@@ -329,7 +329,7 @@ export class Stage {
     // Las sombras fijas no se recalculan: solo cuando alguien se mueve.
     this.shadowAge += dt; if (moving || this.shadowAge > 0.5) { r.shadowMap.needsUpdate = true; this.shadowAge = 0; }
     r.setRenderTarget(this.post.target); r.clear(); r.render(this.scene, this.rig.cam);
-    if (this.dice.visible) { r.clearDepth(); r.render(this.dice.scene, this.dice.cam); }
+    if (this.bag.visible) { r.clearDepth(); r.render(this.bag.scene, this.bag.cam); }
     this.post.render();
     this.onFrame?.();
   }

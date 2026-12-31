@@ -12,10 +12,11 @@ await p.evaluate(async (which) => {
   const s = E.newGame('bautista', 'vigilia', 5);
   Object.assign(s, { act: 3, tide: 11, tolls: 3, lamps: { faro: 2, capilla: 2, socavon: 2 }, actions: 2, creatures: [{ uid: 1, type: 'doblador', loc: 'salar', hp: 3, stun: 0 }, { uid: 2, type: 'velo', loc: 'salar', hp: 1, stun: 0 }], stage: 2 });
   Object.assign(s.hero, { loc: 'salar', hp: 5, luc: 2, ecos: 3, coins: 4, hand: ['nooigo', 'martillo', 'vendas', 'reloj', 'tirosal', 'caracola'], play: [{ id: 'caja', uses: 2, hp: 0, luc: 0 }, { id: 'perro', uses: 0, hp: 2, luc: 1 }, { id: 'insomnio', uses: 0, hp: 0, luc: 0 }] });
-  if (which === 'test') s.pending = { kind: 'test', cast: true, added: 0, committed: [], test: { attr: 'temple', diff: 1 }, dice: ['luz', 'sal', 'ojo', 'sal'], source: { t: 'toll' }, freeRerolls: 0 };
-  if (which === 'prep') s.pending = { kind: 'test', cast: false, added: 1, committed: [], test: { attr: 'temple', diff: 2 }, dice: [], source: { t: 'tide', id: 'coro' }, freeRerolls: 0 };
+  if (which === 'test') s.pending = { kind: 'test', stone: 'campana', insisted: false, skill: 4, added: 0, committed: [], test: { attr: 'temple', diff: 3 }, source: { t: 'toll' }, freeRerolls: 0 };
+  if (which === 'prep') s.pending = { kind: 'test', stone: null, insisted: false, skill: 0, added: 1, committed: [], test: { attr: 'temple', diff: 3 }, source: { t: 'tide', id: 'coro' }, freeRerolls: 0 };
   if (which === 'lleno') { s.act = 2; s.lamps = {}; s.hero.loc = 'capilla'; s.creatures.forEach((c) => { c.loc = 'capilla'; }); s.hero.hand = ['nooigo', 'martillo', 'vendas', 'reloj', 'pulso', 'fe', 'instinto', 'oido']; }
-  if (which === 'dados') s.pending = { kind: 'test', cast: true, added: 5, committed: [], test: { attr: 'temple', diff: 2 }, dice: ['luz', 'sal', 'ojo', 'sal', 'luz', 'sal', 'ojo', 'luz', 'luz'], source: { t: 'toll' }, freeRerolls: 0 };
+  if (which === 'hondo' || which === 'ancla' || which === 'm2') s.pending = { kind: 'test', stone: which, insisted: false, skill: 4, added: 0, committed: [], test: { attr: 'temple', diff: 6 }, source: { t: 'toll' }, freeRerolls: 0 };
+  if (which === 'bolsa') setTimeout(() => g.hud.showBag(), 300);
   if (which === 'fin') { s.stats.xp = 4; s.over = 'victoria'; }
   await g.begin(s, false); g.stage.rig.snap();
   if (which === 'marea') void g.hud.read('Patas en la niebla', 'Algo muy alto cruza la vía sin tocarla.', 'tidecard', 'Vigor 2 o pierdes 2 de cuerpo');

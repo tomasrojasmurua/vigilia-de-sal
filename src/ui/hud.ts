@@ -1,9 +1,10 @@
-import { canInsist, canPlay, chance, encounterById, engagedWith, isLegal, matching, objectiveReady, poolFor, tideCardById } from '../core/engine.ts';
-import type { Action, Attr, CardId, GameState, LocId } from '../core/types.ts';
+import { canInsist, canPlay, chance, encounterById, engagedWith, isLegal, matching, objectiveReady, skillFor, stoneMod, tideCardById } from '../core/engine.ts';
+import type { Action, Attr, CardId, GameEvent, GameState, LocId, StoneId } from '../core/types.ts';
 import { CARDS, isBurden } from '../content/cards.ts';
 import { CREATURES } from '../content/creatures.ts';
 import { HEROES } from '../content/heroes.ts';
 import { LOCATIONS, LOC_IDS } from '../content/locations.ts';
+import { STONES, STONE_IDS } from '../content/stones.ts';
 import { SCENARIO } from '../content/scenario.ts';
 import type { Stage } from '../render/stage.ts';
 import { cardFace, cardMini, playToken } from './card.ts';
@@ -80,8 +81,7 @@ export class Hud {
     this.acts.replaceChildren();
     if (busy || s.pending || s.over || this.aiming) return;
     const add = (id: IconId, label: string, a: Action, cls = '', sub = '') => this.acts.append(button(`act ${cls}`, `${icon(id)}<span>${label}${sub}</span>`, () => this.on.act(a)));
-    const dice = (attr: Attr, k: Parameters<typeof poolFor>[2]) => `<em>${poolFor(s, attr, k)}${icon('luz')}</em>`;
-    const odds = (attr: Attr, k: Parameters<typeof poolFor>[2], diff: number) => `<em>${percent(chance(poolFor(s, attr, k), diff))}</em>`;
+    const odds = (attr: Attr, k: Parameters<typeof skillFor>[2], diff: number) => `<em>${percent(chance(s, skillFor(s, attr, k), diff))}</em>`;
     const foes = s.creatures.filter((c) => c.loc === s.hero.loc).sort((a, b) => a.hp - b.hp);
     // Con criaturas encima, lo que no sea atacar o zafarse provoca un golpe: la garra lo avisa.
     const bound = engagedWith(s).sort((a, b) => danger(b.type) - danger(a.type)), risk = bound.length ? 'risk' : '';
@@ -89,7 +89,7 @@ export class Hud {
     if (s.actions > 0) {
       if (foes[0]) add('vigor', 'Atacar', { a: 'attack', uid: foes[0].uid }, 'hot', odds('vigor', 'attack', CREATURES[foes[0].type].fight));
       if (bound[0]) add('zafarse', 'Zafarse', { a: 'evade', uid: bound[0].uid }, '', odds('ingenio', 'slip', CREATURES[bound[0].type].evade));
-      if (objectiveReady(s)) add('goal', SCENARIO.acts[s.act].button, { a: 'objective' }, `gold ${risk}`, s.act === 1 ? '' : dice('temple', s.act === 2 ? 'lamp' : 'toll'));
+      if (objectiveReady(s)) add('goal', SCENARIO.acts[s.act].button, { a: 'objective' }, `gold ${risk}`, s.act === 1 ? '' : s.act === 2 ? odds('temple', 'lamp', SCENARIO.lamps.diff) : odds('temple', 'toll', SCENARIO.bell.diff));
       if (isLegal(s, { a: 'search' })) add('search', 'Investigar', { a: 'search' }, risk, odds('ingenio', 'search', LOCATIONS[s.hero.loc].diff));
       const sp = LOCATIONS[s.hero.loc].special;
       if (sp && isLegal(s, { a: 'special' })) add('special', sp.label, { a: 'special' }, risk, sp.cost ? `<em>−${sp.cost}${icon('eco')}</em>` : '');
@@ -100,10 +100,10 @@ export class Hud {
   }
   private renderCards(s: GameState, busy: boolean) {
     const test = s.pending?.kind === 'test' ? s.pending : null, testing = test?.test.attr ?? null;
-    this.fan.classList.toggle('many', s.hero.hand.length > 5); this.root.classList.toggle('cast', !!test?.cast);
+    this.fan.classList.toggle('many', s.hero.hand.length > 5); this.root.classList.toggle('cast', !!test?.stone);
     // Abanico: en tu turno abre la mano; en una prueba, tocar una carta que sirve la compromete antes de lanzar.
     this.fan.replaceChildren(...s.hero.hand.map((id, i) => {
-      const good = testing ? !test!.cast && matching(id, testing) > 0 : !s.pending && canPlay(s, id);
+      const good = testing ? !test!.stone && matching(id, testing) > 0 : !s.pending && canPlay(s, id);
       return cardMini(id, good ? 'good' : '', () => { if (busy) return; if (testing) { if (good) this.on.act({ a: 'commit', i }); else this.on.deny(); } else this.openTray(i); });
     }));
     if (!s.hero.hand.length && !testing) this.fan.append(button('mini empty', icon('mano'), () => { if (!busy) this.openTray(-1); }, 'Abrir mano'));
@@ -159,24 +159,40 @@ export class Hud {
         el('h3', '', [LOCATIONS[e.loc].name]), el('p', '', [e.text]),
         el('div', 'choices', e.choices.map((c, i) => {
           const b = button('choice', '', () => this.on.act({ a: 'choose', i })); b.append(el('span', '', [c.label]));
-          if (c.test) b.append(el('em', '', [], `${icon(c.test.attr)}${poolFor(s, c.test.attr, 'choice')}${c.test.diff > 1 ? ` <i>${icon('luz').repeat(c.test.diff)}</i>` : ''}`));
+          if (c.test) b.append(el('em', '', [], `${icon(c.test.attr)}${percent(chance(s, skillFor(s, c.test.attr, 'choice'), c.test.diff))}`));
           b.disabled = (c.cost ?? 0) > s.hero.ecos; return b;
         })),
       ]);
       return;
     }
-    const title = p.source.t === 'tide' ? tideCardById(p.source.id).title : '';
-    if (!p.cast) {
-      // Antes de lanzar: probabilidad actual y cartas por comprometer.
-      const n = poolFor(s, p.test.attr, p.source.t) + p.added;
-      this.showPanel('test', [el('div', 'sum odds', [title ? el('small', 'why', [title]) : ''], `<b>${percent(chance(n, p.test.diff))}</b><small>${icon(p.test.attr)}${n} dados · ${p.test.diff}${icon('luz')}</small>`),
-        button('choice gold', '<span>Lanzar</span>', () => this.on.act({ a: 'cast' }), `Lanzar ${n} dados`)]);
+    if (!p.stone) {
+      // Antes de sacar: probabilidad actual y cartas por comprometer.
+      const n = skillFor(s, p.test.attr, p.source.t) + p.added, title = p.source.t === 'tide' ? tideCardById(p.source.id).title : '';
+      this.showPanel('test', [el('div', 'sum odds', [title ? el('small', 'why', [title]) : ''], `<b>${percent(chance(s, n, p.test.diff))}</b><small>${icon(p.test.attr)}${n} contra ${p.test.diff}</small>`),
+        button('choice gold', '<span>Sacar piedra</span>', () => this.on.act({ a: 'cast' })), button('round', icon('bolsa'), () => this.showBag(), 'Ver qué hay en la bolsa')]);
       return;
     }
-    const hits = p.dice.filter((d) => d === 'luz').length, blanks = p.dice.filter((d) => d === 'sal').length, ok = hits >= p.test.diff, free = p.freeRerolls > 0;
-    const insist = button('choice', `<span>Insistir</span><em>${free ? 'gratis' : `−1${icon('luc')}`}</em>`, () => this.on.act({ a: 'insist' }), `Insistir: repite ${blanks} dados ${free ? 'gratis' : 'por 1 de lucidez'}`);
+    const free = p.freeRerolls > 0;
+    const insist = button('choice', `<span>Otra piedra</span><em>${free ? 'gratis' : `−1${icon('luc')}`}</em>`, () => this.on.act({ a: 'insist' }), `Insistir: devuelve la piedra y saca otra ${free ? 'gratis' : 'por 1 de lucidez'}`);
     insist.disabled = !canInsist(s);
-    this.showPanel('test', [el('div', `sum ${ok ? 'ok' : ''}`, [], `<b>${hits}</b>${icon('luz')}<small>de ${p.test.diff}</small>`), insist, button(`choice ${ok ? 'gold' : ''}`, '<span>Aceptar</span>', () => this.on.act({ a: 'accept' }))]);
+    this.showPanel('test', [this.sum(p.skill, p.stone, stoneMod(s, p.stone), p.test.diff, false), insist, button('choice', '<span>Aceptar</span>', () => this.on.act({ a: 'accept' }))]);
+  }
+  private sum(skill: number, stone: StoneId, mod: number, diff: number, ok: boolean) {
+    const total = stone === 'hondo' ? 'Hondo' : `${skill} ${mod < 0 ? '−' : '+'} ${Math.abs(mod)} = <b>${Math.max(0, skill + mod)}</b>`;
+    return el('div', `sum ${ok ? 'ok' : ''}`, [], `${total}<small>contra ${diff}</small>`);
+  }
+  /** La cuenta de la prueba, primero sin la piedra y luego completa. */
+  showSum(e: Extract<GameEvent, { e: 'stone' }>, landed = false) {
+    this.root.classList.add('cast');
+    this.showPanel('test', [landed ? this.sum(e.skill, e.stone, e.mod, e.diff, e.ok) : el('div', 'sum odds', [], `<b>${icon(e.attr)}${e.skill}</b><small>contra ${e.diff}</small>`)]);
+  }
+  /** Contenido de la bolsa, agrupado. */
+  showBag() {
+    const s = this.s!, box = el('div', 'tray show bagview', [el('h3', '', [`En la bolsa hay ${s.bag.length} piedras`]),
+      el('div', 'stones', STONE_IDS.flatMap((id) => { const n = s.bag.filter((x) => x === id).length, d = STONES[id]; return n ? [el('div', `stone ${id}`, [], `<b>${id === d.mark ? icon(id as 'ojo') : d.mark}</b><i>×${n}</i>`)] : []; })),
+      el('ul', '', (['ojo', 'campana', 'ancla', 'hondo'] as const).filter((id) => s.bag.includes(id)).map((id) => el('li', '', [el('b', '', [STONES[id].name]), ` ${id === 'ancla' ? `+1, y ${HEROES[s.hero.id].anchor.text}.` : STONES[id].text}`]))),
+      button('big gold', 'Volver', () => box.remove())]);
+    this.root.append(box);
   }
   private showPanel(cls: string, kids: HTMLElement[]) { this.panel.className = `panel show ${cls}`; this.panel.replaceChildren(...kids); this.veil.classList.toggle('show', cls !== 'test'); this.root.classList.toggle('testing', cls === 'test'); }
   hidePanel() { this.panel.className = 'panel'; this.root.classList.remove('testing'); this.veil.classList.remove('show'); this.release = null; }

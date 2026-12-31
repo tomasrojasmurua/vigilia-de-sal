@@ -9,21 +9,25 @@ export type LocId =
   | 'estacion' | 'observatorio' | 'socavon' | 'salar';
 export type HeroId = 'ines' | 'mateo' | 'elvira' | 'bautista';
 export type CreatureId = 'salobre' | 'zancuda' | 'velo' | 'doblador';
-export type ItemId =
-  | 'farol' | 'barreta' | 'revolver' | 'dinamita' | 'tonico' | 'vendas' | 'cera'
-  | 'caja' | 'amuleto' | 'botas' | 'diapason' | 'reloj' | 'carta';
+export type CardId =
+  | 'farol' | 'barreta' | 'revolver' | 'caja' | 'diapason' | 'botas' | 'cera' | 'amuleto' | 'perro' | 'telegrafista' | 'pulpera'
+  | 'lente' | 'poncho' | 'trompeta' | 'martillo'
+  | 'dinamita' | 'tirosal' | 'tonico' | 'vendas' | 'reloj' | 'carta' | 'contener' | 'caracola' | 'jornal' | 'impulso' | 'arena'
+  | 'destellos' | 'barreno' | 'camara' | 'nooigo'
+  | 'apagada' | 'deuda' | 'tono' | 'repique' | 'insomnio' | 'temblor' | 'sed';
+export type Slot = 'mano' | 'cuerpo' | 'amuleto' | 'compañía';
 export type Difficulty = 'calma' | 'vigilia' | 'naufragio';
 
 /** Efectos declarativos: el contenido describe, el motor ejecuta. */
 export type Effect =
-  | { k: 'hp' | 'luc' | 'eco' | 'tide' | 'actions'; n: number }
+  | { k: 'hp' | 'luc' | 'eco' | 'tide' | 'actions' | 'coins' | 'draw' | 'discard' | 'boost'; n: number }
   | { k: 'noise'; n: number; at?: LocId }
   | { k: 'ecosAt'; at: LocId; n: number }
-  | { k: 'item'; id?: ItemId }
+  | { k: 'card'; id?: CardId }
   | { k: 'spawn'; creature: CreatureId; at?: LocId }
   | { k: 'move'; to: LocId }
-  | { k: 'hurtHere' | 'stunHere'; n: number }
-  | { k: 'hush' };
+  | { k: 'hurtHere' | 'hurtOne' | 'stunHere'; n: number }
+  | { k: 'hush' } | { k: 'sweep' };
 
 export interface TestSpec { attr: Attr; diff: number }
 
@@ -41,7 +45,7 @@ export interface Encounter { id: string; loc: LocId; text: string; choices: Choi
 
 export interface HeroDef {
   id: HeroId; name: string; role: string; hp: number; luc: number;
-  attrs: Record<Attr, number>; item: ItemId; power: string; line: string;
+  attrs: Record<Attr, number>; power: string; line: string;
 }
 export interface CreatureDef {
   id: CreatureId; name: string; hp: number; speed: number;
@@ -53,19 +57,36 @@ export interface CreatureDef {
   hint: string;
 }
 export type TestKind = 'search' | 'attack' | 'slip' | 'lamp' | 'toll' | 'choice';
-export interface ItemDef {
-  id: ItemId; name: string; text: string;
-  /** Dados extra permanentes para ciertas pruebas. */
+export interface CardDef {
+  id: CardId; name: string; text: string; type: 'apoyo' | 'suceso' | 'debilidad';
+  /** Fichas para jugarla; en una debilidad que se queda, fichas para soltarla. */
+  cost: number;
+  /** Jugarla no gasta acción. */
+  fast?: boolean;
+  slot?: Slot;
+  icons: Attr[];
+  /** Exclusiva de un investigador. */
+  hero?: HeroId;
+  /** Dados extra para ciertas pruebas mientras está en juego. */
   dice?: { on: TestKind[]; n: number };
-  /** Ruido extra al usarse en un ataque. */
+  /** Cargas. Las de ataque se gastan solas. */
+  uses?: number;
+  daily?: boolean;
+  damage?: number;
   attackNoise?: number;
-  /** Reduce la lucidez que quitan las criaturas. */
   guardLuc?: number;
-  /** Objeto de un solo uso. */
+  /** Daño que recibe en tu lugar antes de perderse. */
+  soak?: { hp: number; luc: number };
   use?: Effect[];
-  /** El uso pide elegir un lugar del mapa. */
+  /** Pide elegir un lugar del mapa. */
   aim?: boolean;
+  /** Solo se puede jugar con una criatura presente. */
+  foe?: boolean;
+  onDraw?: Effect[];
+  dawn?: Effect[];
 }
+/** Carta en juego frente al investigador. */
+export interface InPlay { id: CardId; uses: number; hp: number; luc: number }
 export interface LocationDef {
   id: LocId; name: string; links: LocId[]; diff: number; ecos: number;
   special?: { label: string; cost?: number; effects: Effect[]; sweep?: boolean };
@@ -83,12 +104,12 @@ export type Pending =
   | { kind: 'test'; test: TestSpec; dice: Face[]; source: TestSource; freeRerolls: number };
 
 export interface Hero {
-  id: HeroId; hp: number; luc: number; loc: LocId; items: ItemId[]; ecos: number; freeReroll: boolean;
+  id: HeroId; hp: number; luc: number; loc: LocId; play: InPlay[]; hand: CardId[]; deck: CardId[]; discard: CardId[]; coins: number; boost: number; ecos: number; freeReroll: boolean;
 }
 export type Outcome = 'victoria' | 'cuerpo' | 'mente' | 'marea';
 
 export interface GameState {
-  v: 1;
+  v: 2;
   rng: number;
   difficulty: Difficulty;
   round: number;
@@ -103,7 +124,8 @@ export interface GameState {
   nextUid: number;
   noise: Partial<Record<LocId, number>>;
   ecosAt: Record<LocId, number>;
-  itemDeck: ItemId[];
+  /** Se puede cambiar la mano inicial una vez, antes de actuar. */
+  canRedraw: boolean;
   tideDeck: string[];
   encDecks: Partial<Record<LocId, string[]>>;
   pending: Pending | null;
@@ -115,7 +137,8 @@ export type Action =
   | { a: 'move'; to: LocId }
   | { a: 'search' } | { a: 'special' } | { a: 'objective' } | { a: 'end' }
   | { a: 'attack'; uid: number }
-  | { a: 'use'; item: ItemId; at?: LocId }
+  | { a: 'play'; i: number } | { a: 'use'; card: CardId; at?: LocId } | { a: 'commit'; i: number }
+  | { a: 'draw' } | { a: 'coin' } | { a: 'redraw' } | { a: 'shed'; card: CardId }
   | { a: 'choose'; i: number }
   | { a: 'insist' } | { a: 'accept' };
 
@@ -129,7 +152,10 @@ export type GameEvent =
   | { e: 'hush' }
   | { e: 'hp' | 'luc' | 'eco' | 'actions'; n: number }
   | { e: 'ecosAt'; at: LocId; n: number }
-  | { e: 'item'; id: ItemId } | { e: 'itemUsed'; id: ItemId }
+  | { e: 'coins'; n: number } | { e: 'boost'; n: number }
+  | { e: 'card'; id: CardId; found: boolean } | { e: 'discard'; id: CardId } | { e: 'reshuffle' } | { e: 'redraw' }
+  | { e: 'played'; id: CardId } | { e: 'used'; id: CardId } | { e: 'commit'; id: CardId; dice: Face[]; added: number } | { e: 'soak'; id: CardId; dead: boolean }
+  | { e: 'weakness'; id: CardId } | { e: 'shed'; id: CardId }
   | { e: 'spawn'; uid: number; type: CreatureId; at: LocId }
   | { e: 'creep'; uid: number; path: LocId[] }
   | { e: 'strike'; uid: number }

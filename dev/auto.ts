@@ -7,7 +7,7 @@ export async function auto(game: Game, seeds: number[], heroes: HeroId[]) {
   const g = game as unknown as { begin(s: unknown, i: boolean): Promise<void> } & Game, st = game.stage as unknown as { renderer: { render(): void; compileAsync(): void }; stop(): void };
   st.renderer.render = () => {}; st.stop();
   Object.defineProperty(game.stage.tw, 'rate', { get: () => 40, set: () => {} });
-  const pump = setInterval(() => { for (let i = 0; i < 6; i++) game.stage.frame(0.05); (document.querySelector('.panel.note.show') as HTMLElement | null)?.click(); }, 0);
+  const pump = setInterval(() => { for (let i = 0; i < 6; i++) game.stage.frame(0.05); (document.querySelector('.panel.note.show,.panel.cardshow.show') as HTMLElement | null)?.click(); }, 0);
   const out: string[] = [];
   for (let n = 0; n < seeds.length; n++) {
     await g.begin(newGame(heroes[n % heroes.length]!, 'calma', seeds[n]!), false);

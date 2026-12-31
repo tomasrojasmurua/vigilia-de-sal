@@ -1,11 +1,11 @@
 import type {
-  Action, Attr, Creature, CreatureId, Difficulty, Effect, Face, GameEvent, GameState, HeroId,
-  ItemId, LocId, Outcome, TestKind, TestSource, TestSpec,
+  Action, Attr, CardId, Creature, CreatureId, Difficulty, Effect, Face, GameEvent, GameState, HeroId,
+  InPlay, LocId, Outcome, TestKind, TestSource, TestSpec,
 } from './types.ts';
 import { nextRandom } from './rng.ts';
 import { HEROES } from '../content/heroes.ts';
 import { CREATURES } from '../content/creatures.ts';
-import { ITEMS, ITEM_IDS } from '../content/items.ts';
+import { CARDS, CARD_IDS, COMMON_WEAKNESSES, DECKS } from '../content/cards.ts';
 import { LOCATIONS, LOC_IDS } from '../content/locations.ts';
 import { ENCOUNTERS } from '../content/encounters.ts';
 import { SCENARIO, TIDE_CARDS } from '../content/scenario.ts';
@@ -92,18 +92,69 @@ class Run {
     this.emit({ e: 'tide', n: d, tide: next });
     if (next >= this.s.tideMax) this.end('marea');
   }
-  gain(id?: ItemId) {
-    const deck = this.s.itemDeck;
-    const item = id ?? deck[0];
-    // Sin mazo o con la bolsa llena, el hallazgo se convierte en un eco.
-    if (!item || this.hero.items.length >= SCENARIO.maxItems || (this.hero.items.includes(item) && !ITEMS[item].use)) {
-      this.eco(1);
-      return;
+  coins(n: number) {
+    const d = Math.max(-this.hero.coins, n);
+    if (!d) return;
+    this.hero.coins += d;
+    this.emit({ e: 'coins', n: d });
+  }
+  /** Hallazgo: una carta concreta, o una útil al azar para este investigador. */
+  find(id?: CardId) {
+    const h = this.hero;
+    const card = id ?? this.pick(CARD_IDS.filter((c) => CARDS[c].type !== 'debilidad' && (!CARDS[c].hero || CARDS[c].hero === h.id)));
+    if (h.hand.length >= SCENARIO.maxHand) { this.coins(2); return; }
+    h.hand.push(card);
+    this.emit({ e: 'card', id: card, found: true });
+  }
+  draw(n: number) {
+    const h = this.hero;
+    for (let i = 0; i < n && !this.s.over; i++) {
+      if (!h.deck.length) {
+        // Agotar el mazo cuesta tiempo: se rebaraja y la marea sube.
+        if (!h.discard.length) return;
+        h.deck = this.shuffle(h.discard); h.discard = [];
+        this.emit({ e: 'reshuffle' }); this.tide(1);
+        if (this.s.over) return;
+      }
+      const id = h.deck.shift()!, c = CARDS[id];
+      if (c.type === 'debilidad') {
+        this.emit({ e: 'weakness', id });
+        if (c.dawn) h.play.push({ id, uses: 0, hp: 0, luc: 0 });
+        else { h.discard.push(id); this.apply(c.onDraw!); }
+      } else if (h.hand.length >= SCENARIO.maxHand) { h.discard.push(id); this.emit({ e: 'discard', id }); }
+      else { h.hand.push(id); this.emit({ e: 'card', id, found: false }); }
     }
-    const k = deck.indexOf(item);
-    if (k >= 0) deck.splice(k, 1);
-    this.hero.items.push(item);
-    this.emit({ e: 'item', id: item });
+  }
+  discardRandom(n: number) {
+    for (let i = 0; i < n && this.hero.hand.length; i++) this.toDiscard(Math.floor(this.random() * this.hero.hand.length), true);
+  }
+  toDiscard(i: number, tell: boolean): CardId {
+    const id = this.hero.hand.splice(i, 1)[0]!;
+    this.hero.discard.push(id);
+    if (tell) this.emit({ e: 'discard', id });
+    return id;
+  }
+  leavePlay(p: InPlay) { this.hero.play = this.hero.play.filter((x) => x !== p); this.hero.discard.push(p.id); }
+  /** Pone un apoyo en juego; si su puesto está lleno, cede el más antiguo. */
+  equip(id: CardId) {
+    const c = CARDS[id], h = this.hero;
+    const same = h.play.filter((p) => CARDS[p.id].slot === c.slot);
+    const old = h.play.find((p) => p.id === id) ?? (same.length >= SCENARIO.slots[c.slot!] ? same[0] : undefined);
+    if (old) { this.leavePlay(old); this.emit({ e: 'discard', id: old.id }); }
+    h.play.push({ id, uses: c.uses ?? 0, hp: c.soak?.hp ?? 0, luc: c.soak?.luc ?? 0 });
+  }
+  /** Reparte un golpe: primero lo reciben los apoyos que protegen. */
+  absorb(kind: 'hp' | 'luc', n: number): number {
+    for (const p of [...this.hero.play]) {
+      const soak = CARDS[p.id].soak;
+      if (!soak || n <= 0 || p[kind] <= 0) continue;
+      const take = Math.min(n, p[kind]);
+      p[kind] -= take; n -= take;
+      const dead = p[kind] === 0 && soak[kind] > 0;
+      this.emit({ e: 'soak', id: p.id, dead });
+      if (dead) this.leavePlay(p);
+    }
+    return n;
   }
   spawn(type: CreatureId, at: LocId) {
     if (this.s.creatures.length >= SCENARIO.difficulty[this.s.difficulty].maxFoes) return;
@@ -131,7 +182,13 @@ class Run {
         case 'actions': this.s.actions += f.n; this.emit({ e: 'actions', n: f.n }); break;
         case 'noise': this.noise(f.n, f.at); break;
         case 'ecosAt': this.s.ecosAt[f.at] += f.n; this.emit({ e: 'ecosAt', at: f.at, n: f.n }); break;
-        case 'item': this.gain(f.id); break;
+        case 'card': this.find(f.id); break;
+        case 'coins': this.coins(f.n); break;
+        case 'draw': this.draw(f.n); break;
+        case 'discard': this.discardRandom(f.n); break;
+        case 'boost': this.hero.boost += f.n; this.emit({ e: 'boost', n: f.n }); break;
+        case 'sweep': this.sweep(); break;
+        case 'hurtOne': { const c = this.here().sort((a, b) => b.hp - a.hp)[0]; if (c) this.hurt(c, f.n); break; }
         case 'spawn': this.spawn(f.creature, f.at ?? this.hero.loc); break;
         case 'move': this.walk(f.to); break;
         case 'hurtHere': for (const c of this.here()) this.hurt(c, f.n); break;
@@ -139,6 +196,10 @@ class Run {
         case 'hush': this.hush(); break;
       }
     }
+  }
+  sweep() {
+    const near = [this.hero.loc, ...LOCATIONS[this.hero.loc].links];
+    for (const c of this.s.creatures) if (near.includes(c.loc)) this.stun(c, 1);
   }
   stun(c: Creature, n: number) {
     c.stun = Math.max(c.stun, n);
@@ -153,11 +214,12 @@ class Run {
   // ---------- pruebas ----------
   roll(test: TestSpec, source: TestSource) {
     const dice = Array.from({ length: poolFor(this.s, test.attr, source.t) }, () => this.pick(FACES));
+    this.hero.boost = 0;
     const freeRerolls = this.hero.id === 'elvira' && this.hero.freeReroll ? 1 : 0;
     this.s.pending = { kind: 'test', test, dice, source, freeRerolls };
     this.emit({ e: 'roll', dice: [...dice], test, source });
-    // Si ya no queda nada que repetir, la prueba se resuelve sola.
-    if (!dice.includes('sal')) this.accept();
+    // Si ya no queda nada que mejorar, la prueba se resuelve sola.
+    if (!canImprove(this.s)) this.accept();
   }
   insist() {
     const p = this.s.pending;
@@ -177,7 +239,16 @@ class Run {
       return this.pick(FACES);
     });
     this.emit({ e: 'reroll', dice: [...p.dice], changed });
-    if (!p.dice.includes('sal')) this.accept();
+    if (!canImprove(this.s)) this.accept();
+  }
+  /** Descarta una carta para sumar un dado por cada símbolo que coincida. */
+  commit(i: number) {
+    const p = this.s.pending;
+    if (p?.kind !== 'test') throw new RuleError('No hay prueba en curso');
+    const added = matching(this.hero.hand[i]!, p.test.attr), id = this.toDiscard(i, false);
+    for (let k = 0; k < added; k++) p.dice.push(this.pick(FACES));
+    this.emit({ e: 'commit', id, dice: [...p.dice], added });
+    if (!canImprove(this.s)) this.accept();
   }
   accept() {
     const p = this.s.pending;
@@ -202,9 +273,15 @@ class Run {
       }
       case 'attack': {
         const c = s.creatures.find((x) => x.uid === source.uid);
-        const extra = this.hero.items.reduce((a, i) => a + (ITEMS[i].attackNoise ?? 0), 0);
+        let extra = 0, damage = this.hero.id === 'mateo' ? 1 : 0;
+        for (const p of [...this.hero.play]) {
+          const d = CARDS[p.id];
+          if (!d.dice?.on.includes('attack')) continue;
+          extra += d.attackNoise ?? 0; damage += d.damage ?? 0;
+          if (d.uses && --p.uses <= 0) { this.leavePlay(p); this.emit({ e: 'discard', id: p.id }); }
+        }
         this.noise(1 + extra);
-        if (c && hits) this.hurt(c, hits + (this.hero.id === 'mateo' ? 1 : 0));
+        if (c && hits) this.hurt(c, hits + damage);
         break;
       }
       case 'slip':
@@ -253,10 +330,10 @@ class Run {
   // ---------- noche ----------
   strike(c: Creature) {
     const d = CREATURES[c.type];
-    const guard = this.hero.items.reduce((a, i) => a + (ITEMS[i].guardLuc ?? 0), 0);
+    const guard = this.hero.play.reduce((a, p) => a + (CARDS[p.id].guardLuc ?? 0), 0);
     this.emit({ e: 'strike', uid: c.uid });
-    this.hp(-d.hitHp);
-    if (!this.s.over) this.luc(-Math.max(0, d.hitLuc - guard));
+    this.hp(-this.absorb('hp', d.hitHp));
+    if (!this.s.over) this.luc(-this.absorb('luc', Math.max(0, d.hitLuc - guard)));
   }
   night() {
     const s = this.s;
@@ -335,6 +412,24 @@ class Run {
     s.actions += SCENARIO.actionsPerRound;
     this.hero.freeReroll = true;
     this.emit({ e: 'dawn', round: s.round });
+    // Amanecer: los apoyos se recargan, las debilidades pesan, y llega una carta y una ficha.
+    for (const p of [...this.hero.play]) {
+      const c = CARDS[p.id];
+      if (c.daily) p.uses = c.uses!;
+      if (c.dawn) { this.emit({ e: 'weakness', id: p.id }); this.apply(c.dawn); if (s.over) return; }
+    }
+    this.coins(1);
+    this.draw(1);
+  }
+
+  /** Mano inicial. Las debilidades esperan en el mazo. */
+  openingHand() {
+    const h = this.hero, good: CardId[] = [];
+    h.deck = this.shuffle(h.deck);
+    for (let i = 0; i < h.deck.length && good.length < SCENARIO.openingHand;) {
+      if (CARDS[h.deck[i]!].type === 'debilidad') i++; else good.push(h.deck.splice(i, 1)[0]!);
+    }
+    h.deck = this.shuffle(h.deck); h.hand = good;
   }
 
   // ---------- acciones del jugador ----------
@@ -342,7 +437,9 @@ class Run {
   act(a: Action) {
     const s = this.s;
     if (!isLegal(s, a)) throw new RuleError(`Acción no permitida: ${JSON.stringify(a)}`);
+    if (a.a !== 'redraw') s.canRedraw = false;
     switch (a.a) {
+      case 'commit': this.commit(a.i); break;
       case 'insist': this.insist(); break;
       case 'accept': this.accept(); break;
       case 'choose': {
@@ -375,10 +472,7 @@ class Run {
         const sp = LOCATIONS[this.hero.loc].special!;
         this.spend();
         if (sp.cost) this.eco(-sp.cost);
-        if (sp.sweep) {
-          const near = [this.hero.loc, ...LOCATIONS[this.hero.loc].links];
-          for (const c of s.creatures) if (near.includes(c.loc)) this.stun(c, 1);
-        }
+        if (sp.sweep) this.sweep();
         this.apply(sp.effects);
         break;
       }
@@ -388,13 +482,34 @@ class Run {
         else if (s.act === 2) this.roll({ attr: 'temple', diff: 1 }, { t: 'lamp' });
         else this.roll({ attr: 'temple', diff: 1 }, { t: 'toll' });
         break;
-      case 'use': {
-        const item = ITEMS[a.item];
-        this.hero.items.splice(this.hero.items.indexOf(a.item), 1);
-        this.emit({ e: 'itemUsed', id: a.item });
-        this.apply(item.use!.map((f) => (item.aim && f.k === 'noise' ? { ...f, at: a.at! } : f)));
+      case 'play': {
+        const id = this.hero.hand.splice(a.i, 1)[0]!, c = CARDS[id];
+        if (!c.fast) this.spend();
+        this.hero.coins -= c.cost;
+        this.emit({ e: 'played', id });
+        if (c.type === 'apoyo') this.equip(id);
+        else { this.apply(c.use!); this.hero.discard.push(id); }
         break;
       }
+      case 'use': {
+        const p = this.hero.play.find((x) => x.id === a.card)!, c = CARDS[p.id];
+        p.uses--;
+        this.emit({ e: 'used', id: p.id });
+        if (p.uses <= 0 && !c.daily) this.leavePlay(p);
+        this.apply(c.use!.map((f) => (c.aim && f.k === 'noise' ? { ...f, at: a.at! } : f)));
+        break;
+      }
+      case 'shed': {
+        const p = this.hero.play.find((x) => x.id === a.card)!;
+        this.spend(); this.coins(-CARDS[p.id].cost);
+        // Soltada de verdad: no vuelve al mazo.
+        this.hero.play = this.hero.play.filter((x) => x !== p);
+        this.emit({ e: 'shed', id: p.id });
+        break;
+      }
+      case 'draw': this.spend(); this.draw(1); break;
+      case 'coin': this.spend(); this.coins(1); break;
+      case 'redraw': s.canRedraw = false; this.hero.deck.push(...this.hero.hand); this.hero.hand = []; this.openingHand(); this.emit({ e: 'redraw' }); break;
       case 'end':
         s.actions = 0;
         this.night();
@@ -423,8 +538,8 @@ const ROUTES = (() => {
 export const route = (from: LocId, to: LocId): LocId[] => ROUTES.get(`${from}>${to}`)!;
 
 export function poolFor(s: GameState, attr: Attr, on: TestKind): number {
-  const bonus = s.hero.items.reduce((a, i) => {
-    const d = ITEMS[i].dice;
+  const bonus = s.hero.boost + s.hero.play.reduce((a, p) => {
+    const d = CARDS[p.id].dice;
     return a + (d?.on.includes(on) ? d.n : 0);
   }, 0);
   const power = s.hero.id === 'ines' && (on === 'lamp' || on === 'toll') ? 1 : 0;
@@ -437,6 +552,17 @@ export function canInsist(s: GameState): boolean {
   return p.freeRerolls > 0 || s.hero.luc > 1;
 }
 
+/** Símbolos de una carta que sirven para una prueba. */
+export const matching = (id: CardId, attr: Attr) => CARDS[id].icons.filter((i) => i === attr).length;
+function canImprove(s: GameState): boolean {
+  const p = s.pending;
+  return p?.kind === 'test' && (p.dice.includes('sal') || s.hero.hand.some((c) => matching(c, p.test.attr) > 0));
+}
+export function canPlay(s: GameState, id: CardId): boolean {
+  const c = CARDS[id];
+  return c.cost <= s.hero.coins && (!!c.fast || s.actions > 0) && (!c.foe || s.creatures.some((x) => x.loc === s.hero.loc));
+}
+
 export function objectiveReady(s: GameState): boolean {
   if (s.act === 1) return s.hero.loc === SCENARIO.decipher.at && s.hero.ecos >= SCENARIO.decipher.ecos;
   if (s.act === 2) return SCENARIO.lamps.at.includes(s.hero.loc) && (s.lamps[s.hero.loc] ?? 0) < SCENARIO.lamps.need;
@@ -446,19 +572,27 @@ export function objectiveReady(s: GameState): boolean {
 export function isLegal(s: GameState, a: Action): boolean {
   if (s.over) return false;
   if (s.pending) {
-    if (s.pending.kind === 'test') return a.a === 'accept' || (a.a === 'insist' && canInsist(s));
+    if (s.pending.kind === 'test') {
+      const hand = s.hero.hand, attr = s.pending.test.attr;
+      return a.a === 'accept' || (a.a === 'insist' && canInsist(s)) || (a.a === 'commit' && a.i in hand && matching(hand[a.i]!, attr) > 0);
+    }
     if (a.a !== 'choose') return false;
     const ch = encounterById(s.pending.id).choices[a.i];
     return !!ch && (ch.cost ?? 0) <= s.hero.ecos;
   }
   if (a.a === 'end') return true;
-  if (a.a === 'use') return s.hero.items.includes(a.item) && !!ITEMS[a.item].use && (!ITEMS[a.item].aim || !!a.at);
+  if (a.a === 'redraw') return s.canRedraw;
+  if (a.a === 'play') return a.i in s.hero.hand && canPlay(s, s.hero.hand[a.i]!);
+  if (a.a === 'use') { const p = s.hero.play.find((x) => x.id === a.card), c = CARDS[a.card]; return !!p && !!c.use && p.uses > 0 && (!c.aim || !!a.at); }
   if (s.actions < 1) return false;
   const here = LOCATIONS[s.hero.loc];
   switch (a.a) {
     case 'move': return here.links.includes(a.to);
     case 'search': return s.ecosAt[s.hero.loc] > 0;
     case 'attack': return s.creatures.some((c) => c.uid === a.uid && c.loc === s.hero.loc);
+    case 'draw': return s.hero.deck.length + s.hero.discard.length > 0;
+    case 'coin': return true;
+    case 'shed': return !!CARDS[a.card].dawn && s.hero.play.some((p) => p.id === a.card) && s.hero.coins >= CARDS[a.card].cost;
     case 'special': return !!here.special && (here.special.cost ?? 0) <= s.hero.ecos;
     case 'objective': return objectiveReady(s);
     default: return false;
@@ -472,8 +606,9 @@ export function legalActions(s: GameState): Action[] {
     { a: 'objective' }, { a: 'search' }, { a: 'special' }, { a: 'end' },
     ...LOCATIONS[s.hero.loc].links.map((to): Action => ({ a: 'move', to })),
     ...s.creatures.map((c): Action => ({ a: 'attack', uid: c.uid })),
-    ...s.hero.items.flatMap((item): Action[] =>
-      ITEMS[item].aim ? LOC_IDS.map((at) => ({ a: 'use', item, at })) : [{ a: 'use', item }]),
+    { a: 'draw' }, { a: 'coin' }, { a: 'redraw' },
+    ...s.hero.hand.flatMap((_, i): Action[] => [{ a: 'play', i }, { a: 'commit', i }]),
+    ...s.hero.play.flatMap(({ id: card }): Action[] => [{ a: 'shed', card }, ...(CARDS[card].aim ? LOC_IDS.map((at): Action => ({ a: 'use', card, at })) : [{ a: 'use', card } as Action])]),
   ];
   return all.filter((a) => isLegal(s, a));
 }
@@ -491,16 +626,17 @@ export function newGame(heroId: HeroId, difficulty: Difficulty, seed: number): G
   const def = HEROES[heroId];
   const cfg = SCENARIO.difficulty[difficulty];
   const s: GameState = {
-    v: 1, rng: seed | 0, difficulty, round: 1, actions: SCENARIO.actionsPerRound,
+    v: 2, rng: seed | 0, difficulty, round: 1, actions: SCENARIO.actionsPerRound,
     tide: 0, tideMax: cfg.tideMax, act: 1, lamps: {}, tolls: 0,
-    hero: { id: heroId, hp: def.hp, luc: def.luc, loc: SCENARIO.start, items: [def.item], ecos: 0, freeReroll: true },
+    hero: { id: heroId, hp: def.hp, luc: def.luc, loc: SCENARIO.start, play: [], hand: [], deck: [...DECKS[heroId].cards, DECKS[heroId].weakness], discard: [], coins: SCENARIO.startCoins, boost: 0, ecos: 0, freeReroll: true },
     creatures: [], nextUid: 1, noise: {},
     ecosAt: Object.fromEntries(LOC_IDS.map((l) => [l, LOCATIONS[l].ecos])) as Record<LocId, number>,
-    itemDeck: [], tideDeck: [], encDecks: {}, pending: null, over: null,
+    canRedraw: true, tideDeck: [], encDecks: {}, pending: null, over: null,
     stats: { slain: 0, insisted: 0 },
   };
   const run = new Run(s);
-  s.itemDeck = run.shuffle(ITEM_IDS.filter((i) => i !== def.item));
+  s.hero.deck.push(run.pick(COMMON_WEAKNESSES));
+  run.openingHand();
   s.tideDeck = run.shuffle(TIDE_CARDS.map((c) => c.id));
   for (const c of cfg.start) run.spawn(c.type, c.at);
   return s;

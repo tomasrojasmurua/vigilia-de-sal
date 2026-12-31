@@ -12,6 +12,8 @@ Puerto Ánimas, 1927. El mar se retiró anoche y no volvió. Mundo, personajes, 
 
 Las criaturas van hacia el ruido. Atacar hace ruido, los ojos en los dados hacen ruido, y tú puedes hacerlo en otra parte a propósito.
 
+Cada investigador tiene un mazo de 20 cartas propias y dos debilidades. Los **apoyos** cuestan fichas y se quedan en juego, los **sucesos** se usan una vez, y las **debilidades** actúan solas al robarlas. En una prueba puedes descartar cartas de la mano para sumar dados.
+
 ## Desarrollo
 
 ```
@@ -27,7 +29,7 @@ npm run bake       # vuelve a esculpir modelos y mundo (solo si cambias tools/)
 
 | Carpeta | Qué hace |
 | --- | --- |
-| `src/content` | Investigadores, criaturas, objetos, lugares, encuentros y escenario. Solo datos. |
+| `src/content` | Investigadores, cartas y mazos, criaturas, lugares, encuentros y escenario. Solo datos. |
 | `src/core` | Motor de reglas puro: `dispatch(estado, acción) → { estado, eventos }`. Sin gráficos. |
 | `src/app` | `director.ts` convierte eventos en cámara, animación y sonido. `game.ts` une todo. |
 | `src/render` | Escena, materiales, posproceso, dados, animación. |
@@ -38,7 +40,8 @@ npm run bake       # vuelve a esculpir modelos y mundo (solo si cambias tools/)
 
 ## Añadir contenido
 
-- **Encuentro, objeto o carta de marea:** una entrada más en `src/content`. Los efectos disponibles están en `Effect` (`src/core/types.ts`).
+- **Carta:** su id en `CardId`, una entrada en `src/content/cards.ts`, su icono en `src/ui/icons.ts` y una copia en algún mazo.
+- **Encuentro o carta de marea:** una entrada más en `src/content`. Los efectos disponibles están en `Effect` (`src/core/types.ts`).
 - **Criatura:** datos en `creatures.ts`, escultura en `tools/sculpt/figures.ts`, movimiento en `src/render/animate.ts`, voz en `src/audio/audio.ts`.
 - **Lugar:** datos en `locations.ts`, posición en `layout.ts`, edificio en `tools/world/places.ts`, y luego `npm run bake`.
 - **Escenario:** hoy hay uno, en `scenario.ts`. Los tres actos están escritos en el motor; un segundo escenario pedirá volverlos configurables.

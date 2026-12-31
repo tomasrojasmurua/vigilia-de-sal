@@ -1,15 +1,16 @@
-import { canInsist, encounterById, isLegal, objectiveReady, poolFor } from '../core/engine.ts';
-import type { Action, Attr, GameState, ItemId, LocId } from '../core/types.ts';
+import { canInsist, canPlay, encounterById, isLegal, matching, objectiveReady, poolFor } from '../core/engine.ts';
+import type { Action, Attr, CardId, GameState, LocId } from '../core/types.ts';
+import { CARDS } from '../content/cards.ts';
 import { CREATURES } from '../content/creatures.ts';
 import { HEROES } from '../content/heroes.ts';
-import { ITEMS } from '../content/items.ts';
 import { LOCATIONS, LOC_IDS } from '../content/locations.ts';
 import { SCENARIO } from '../content/scenario.ts';
 import type { Stage } from '../render/stage.ts';
+import { cardFace, cardMini, playToken } from './card.ts';
 import { button, el } from './dom.ts';
 import { icon, type IconId } from './icons.ts';
 
-export interface HudHandlers { act: (a: Action) => void; menu: () => void; aim: (item: ItemId | null) => void; deny: () => void }
+export interface HudHandlers { act: (a: Action) => void; menu: () => void; aim: (card: CardId | null) => void; deny: () => void }
 
 /** Interfaz de partida. Dibuja a partir del estado y solo ofrece lo que se puede hacer ahora. */
 export class Hud {
@@ -17,22 +18,23 @@ export class Hud {
   private readonly face = el('img', 'face');
   private readonly hp = el('div', 'pips hp'); private readonly luc = el('div', 'pips luc');
   private readonly goal = el('div', 'goal'); private readonly tide = el('div', 'tide'); private readonly ecos = el('div', 'ecos');
-  private readonly items = el('div', 'items'); private readonly acts = el('div', 'acts'); private readonly panel = el('div', 'panel');
+  private readonly coins = el('div', 'ecos coins'); private readonly fan = el('div', 'fan'); private readonly play = el('div', 'inplay'); private readonly tray = el('div', 'tray'); private readonly acts = el('div', 'acts'); private readonly panel = el('div', 'panel');
   private readonly tip = el('div', 'tip'); private readonly hint = el('div', 'hint'); private readonly veil = el('div', 'veil');
   private readonly tags = new Map<LocId, HTMLElement>(); private readonly chips = new Map<number, HTMLElement>();
   private readonly tagLayer = el('div', 'tags');
   private readonly placed: { x: number; y: number }[] = [];
-  private open: ItemId | null = null; private s: GameState | null = null; private aiming: ItemId | null = null; private release: (() => void) | null = null;
+  private open: CardId | null = null; private picked = -1; private s: GameState | null = null; private aiming: CardId | null = null; private release: (() => void) | null = null;
 
   constructor(private readonly on: HudHandlers) {
     this.face.alt = '';
     const top = el('div', 'top', [
       el('div', 'who', [this.face, el('div', 'bars', [this.hp, this.luc])]),
       el('div', 'mid', [this.goal, this.tide]),
-      el('div', 'right', [this.ecos, button('round', icon('menu'), on.menu, 'Menú')]),
+      el('div', 'right', [this.coins, this.ecos, button('round', icon('menu'), on.menu, 'Menú')]),
     ]);
     for (const l of LOC_IDS) { const t = button('tag', LOCATIONS[l].name, () => { if (!this.aimAt(l)) this.on.act({ a: 'move', to: l }); }); this.tags.set(l, t); this.tagLayer.append(t); }
-    this.root.append(this.tagLayer, this.veil, top, this.items, this.acts, this.tip, this.hint, this.panel);
+    this.root.append(this.tagLayer, this.veil, top, this.play, this.fan, this.acts, this.tip, this.hint, this.panel, this.tray);
+    this.tray.addEventListener('click', (e) => { if (e.target === this.tray) this.closeTray(); });
     this.panel.addEventListener('click', () => this.release?.());
   }
   setFace(url: string, name: string) { this.face.src = url; this.face.alt = name; }
@@ -45,10 +47,11 @@ export class Hud {
     box.setAttribute('aria-label', `${id === 'hp' ? 'Cuerpo' : 'Lucidez'} ${n} de ${max}`); box.classList.toggle('low', n <= 2);
   }
   /** Actualiza solo los marcadores; se puede llamar a mitad de una secuencia. */
-  meters(v: { hp: number; luc: number; ecos: number; tide: number }, s: GameState) {
+  meters(v: { hp: number; luc: number; ecos: number; coins: number; tide: number }, s: GameState) {
     const d = HEROES[s.hero.id];
     this.pips(this.hp, 'hp', v.hp, d.hp); this.pips(this.luc, 'luc', v.luc, d.luc);
     if (this.ecos.dataset.k !== String(v.ecos)) { this.ecos.dataset.k = String(v.ecos); this.ecos.innerHTML = `${icon('eco')}<b>${v.ecos}</b>`; this.ecos.setAttribute('aria-label', `${v.ecos} ecos`); this.bump(this.ecos); }
+    if (this.coins.dataset.k !== String(v.coins)) { this.coins.dataset.k = String(v.coins); this.coins.innerHTML = `${icon('ficha')}<b>${v.coins}</b>`; this.coins.setAttribute('aria-label', `${v.coins} fichas`); this.bump(this.coins); }
     const tk = `${v.tide}/${s.tideMax}`;
     if (this.tide.dataset.k !== tk) {
       this.tide.dataset.k = tk; this.tide.innerHTML = Array.from({ length: s.tideMax }, (_, i) => `<i class="${i < v.tide ? 'on' : ''}"></i>`).join('');
@@ -60,9 +63,9 @@ export class Hud {
   // ---------- turno ----------
   render(s: GameState, busy: boolean) {
     this.s = s; this.root.classList.toggle('busy', busy);
-    this.meters({ hp: s.hero.hp, luc: s.hero.luc, ecos: s.hero.ecos, tide: s.tide }, s);
+    this.meters({ hp: s.hero.hp, luc: s.hero.luc, ecos: s.hero.ecos, coins: s.hero.coins, tide: s.tide }, s);
     this.goal.textContent = this.goalText(s);
-    this.renderItems(s, busy); this.renderActions(s, busy); this.renderChips(s);
+    this.renderCards(s, busy); this.renderActions(s, busy); this.renderChips(s);
     if (!busy) this.renderPending(s);
   }
   private goalText(s: GameState) {
@@ -86,18 +89,50 @@ export class Hud {
     const end = button(`act end ${s.actions ? '' : 'gold'}`, `${icon('end')}<span>Terminar</span><div class="left">${Array.from({ length: Math.max(3, s.actions) }, (_, i) => `<i class="${i < s.actions ? 'on' : ''}"></i>`).join('')}</div>`, () => this.on.act({ a: 'end' }), `Terminar la ronda. Quedan ${s.actions} acciones`);
     this.acts.append(end);
   }
-  private renderItems(s: GameState, busy: boolean) {
-    if (this.open && !s.hero.items.includes(this.open)) this.open = null;
-    this.items.replaceChildren(...s.hero.items.map((id) => { const b = button(`item ${ITEMS[id].use ? 'use' : ''} ${this.open === id ? 'open' : ''}`, icon(id), () => { this.open = this.open === id ? null : id; this.setAim(null); this.render(this.s!, busy); }, ITEMS[id].name); return b; }));
+  private renderCards(s: GameState, busy: boolean) {
+    const testing = s.pending?.kind === 'test' ? s.pending.test.attr : null;
+    // Abanico: en tu turno abre la mano; en una prueba, tocar una carta que sirve la descarta para reforzar.
+    this.fan.replaceChildren(...s.hero.hand.map((id, i) => {
+      const good = testing ? matching(id, testing) > 0 : !s.pending && canPlay(s, id);
+      return cardMini(id, good ? 'good' : '', () => { if (busy) return; if (testing) { if (good) this.on.act({ a: 'commit', i }); else this.on.deny(); } else this.openTray(i); });
+    }));
+    if (!s.hero.hand.length && !testing) this.fan.append(button('mini empty', icon('mano'), () => { if (!busy) this.openTray(-1); }, 'Abrir mano'));
+    if (this.open && !s.hero.play.some((p) => p.id === this.open)) this.open = null;
+    this.play.replaceChildren(...s.hero.play.map((p) => playToken(p, this.open === p.id ? 'open' : '', () => { this.open = this.open === p.id ? null : p.id; this.setAim(null); this.render(this.s!, busy); })));
+    if (busy || s.pending) this.closeTray(); else if (this.tray.classList.contains('show')) this.drawTray();
     this.tip.replaceChildren(); this.tip.classList.toggle('show', !!this.open && !busy && !this.aiming);
     if (!this.open || busy || this.aiming) return;
-    const it = ITEMS[this.open], id = this.open;
-    this.tip.append(el('b', '', [it.name]), el('p', '', [it.text]));
-    if (it.use && !s.pending) this.tip.append(button('small', 'Usar', () => { if (it.aim) { this.setAim(id); this.render(this.s!, false); } else { this.open = null; this.on.act({ a: 'use', item: id }); } }));
+    const id = this.open, c = CARDS[id], p = s.hero.play.find((x) => x.id === id)!;
+    this.tip.append(el('b', '', [c.name]), el('p', '', [c.text]));
+    if (c.soak) this.tip.append(el('p', 'soaks', [], `${icon('hp')}${p.hp} ${icon('luc')}${p.luc}`));
+    if (s.pending) return;
+    if (c.use) { const b = button('small', c.daily && !p.uses ? 'Usado esta ronda' : 'Usar', () => { if (c.aim) { this.setAim(id); this.render(this.s!, false); } else { this.open = null; this.on.act({ a: 'use', card: id }); } }); b.disabled = p.uses < 1; this.tip.append(b); }
+    if (c.dawn) { const b = button('small', `Soltar: 1 acción y ${c.cost}${icon('ficha')}`, () => { this.open = null; this.on.act({ a: 'shed', card: id }); }); b.disabled = !isLegal(s, { a: 'shed', card: id }); this.tip.append(b); }
   }
-  private setAim(id: ItemId | null) { if (this.aiming === id) return; this.aiming = id; this.say(id ? 'Elige dónde sonará' : ''); this.on.aim(id); }
+  private openTray(i: number) { this.picked = i; this.open = null; this.tray.classList.add('show'); this.render(this.s!, false); this.tray.querySelector('.picked')?.scrollIntoView({ inline: 'center', block: 'nearest' }); }
+  closeTray() { this.tray.classList.remove('show'); this.picked = -1; }
+  private drawTray() {
+    const s = this.s!, h = s.hero, x = this.tray.querySelector('.cards')?.scrollLeft ?? 0;
+    const go = (a: Action, html: string) => { const b = button('choice', html, () => { this.closeTray(); this.on.act(a); }); b.disabled = !isLegal(s, a); return b; };
+    const cards = el('div', 'cards', h.hand.map((id, i) => cardFace(id, { cls: `${i === this.picked ? 'picked' : ''} ${canPlay(s, id) ? '' : 'dim'}`, onTap: () => { this.picked = i; this.drawTray(); } })));
+    const id = h.hand[this.picked], c = id && CARDS[id], main = el('div', 'row');
+    if (c) {
+      const b = go({ a: 'play', i: this.picked }, `<span>Jugar</span><em>−${c.cost}${icon('ficha')}${c.fast ? '' : ' · 1 acción'}</em>`); b.classList.add('gold'); main.append(b);
+      if (b.disabled) main.append(el('small', 'why', [c.cost > h.coins ? 'Te faltan fichas' : c.foe && !s.creatures.some((q) => q.loc === h.loc) ? 'Necesita una criatura aquí' : 'Sin acciones']));
+    } else main.append(el('small', 'why', [h.hand.length ? 'Toca una carta' : 'No tienes cartas en la mano']));
+    this.tray.replaceChildren(el('div', 'row', [go({ a: 'draw' }, `<span>Robar carta</span><em>1 acción</em>`), go({ a: 'coin' }, `<span>Pedir ficha</span><em>1 acción</em>`), s.canRedraw ? go({ a: 'redraw' }, '<span>Cambiar mano</span>') : null, button('round', '✕', () => this.closeTray(), 'Cerrar')]), cards, main);
+    cards.scrollLeft = x;
+  }
+  /** Enseña una carta un momento, o hasta que se toque. */
+  showCard(id: CardId, seconds: number): Promise<void> {
+    return new Promise((done) => {
+      this.showPanel('cardshow', [cardFace(id)]); if (seconds < 1.5) this.veil.classList.remove('show');
+      const end = () => { clearTimeout(t); this.hidePanel(); done(); }, t = setTimeout(end, seconds * 1000); this.release = end;
+    });
+  }
+  private setAim(id: CardId | null) { if (this.aiming === id) return; this.aiming = id; this.say(id ? 'Elige dónde sonará' : ''); this.on.aim(id); }
   /** Toque en el mapa mientras se apunta un objeto. */
-  aimAt(loc: LocId): boolean { const id = this.aiming; if (!id) return false; this.open = null; this.setAim(null); this.on.act({ a: 'use', item: id, at: loc }); return true; }
+  aimAt(loc: LocId): boolean { const id = this.aiming; if (!id) return false; this.open = null; this.setAim(null); this.on.act({ a: 'use', card: id, at: loc }); return true; }
   closeTip() { if (!this.open) return; this.open = null; this.setAim(null); if (this.s) this.render(this.s, false); }
 
   // ---------- decisiones ----------
@@ -152,7 +187,7 @@ export class Hud {
       const show = labels && (this.aiming !== null || (s.actions > 0 && !this.open && near.includes(l)));
       if (t.classList.contains('show') !== show) t.classList.toggle('show', show);
       if (!show) continue;
-      const p = stage.nodeOnScreen(l, -0.1), x = Math.max(70, Math.min(W - 70, p.x)); let y = Math.max(104, Math.min(H - 142, p.y));
+      const p = stage.nodeOnScreen(l, -0.1), x = Math.max(70, Math.min(W - 70, p.x)); let y = Math.max(104, Math.min(H - (x < 330 ? 184 : 142), p.y));
       // Un destino fuera de cuadro queda como pestaña en el borde, y ninguna tapa a otra.
       const edge = Math.abs(x - p.x) > 24 || p.y > H - 118;
       for (const q of placed) if (Math.abs(q.x - x) < 130 && Math.abs(q.y - y) < 46) y = q.y - 46 > 90 ? q.y - 46 : q.y + 46;
@@ -162,5 +197,5 @@ export class Hud {
     }
     for (const [uid, e] of this.chips) { const a = stage.creatures.get(uid); if (!a) { e.style.opacity = '0'; continue; } const p = stage.headOnScreen(a); e.style.opacity = p.ok && p.y > 40 ? '' : '0'; e.style.transform = `translate3d(${Math.round(p.x)}px,${Math.round(p.y)}px,0) translate(-50%,-100%)`; }
   }
-  show(on: boolean) { this.root.classList.toggle('show', on); if (!on) { this.hidePanel(); this.say(''); for (const e of this.chips.values()) e.remove(); this.chips.clear(); this.s = null; this.open = null; this.aiming = null; } }
+  show(on: boolean) { this.root.classList.toggle('show', on); if (!on) { this.hidePanel(); this.say(''); for (const e of this.chips.values()) e.remove(); this.chips.clear(); this.s = null; this.open = null; this.aiming = null; this.closeTray(); } }
 }

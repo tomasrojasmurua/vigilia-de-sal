@@ -1,11 +1,11 @@
-import type { CreatureId, Difficulty, LocId, TideCard } from '../core/types.ts';
+import type { CreatureId, Difficulty, LocId, Slot, TideCard } from '../core/types.ts';
 
 /** Escenario «La noche sin marea». Un escenario nuevo es otro objeto con esta forma. */
 export const SCENARIO = {
   title: 'La noche sin marea',
   start: 'pulperia' as LocId,
   actionsPerRound: 3,
-  maxItems: 5,
+  maxHand: 8, openingHand: 5, startCoins: 4, slots: { mano: 2, cuerpo: 1, amuleto: 1, compañía: 1 } as Record<Slot, number>,
   intro: [
     'Puerto Ánimas, 1927. Anoche el mar se retiró.',
     'Esta mañana no volvió.',

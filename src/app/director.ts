@@ -2,7 +2,7 @@ import type { Audio, Voice } from '../audio/audio.ts';
 import { tideCardById } from '../core/engine.ts';
 import type { GameEvent, GameState, LocId } from '../core/types.ts';
 import { HEROES } from '../content/heroes.ts';
-import { ITEMS } from '../content/items.ts';
+import { CARDS } from '../content/cards.ts';
 import { SCENARIO } from '../content/scenario.ts';
 import type { Stage } from '../render/stage.ts';
 import type { Hud } from '../ui/hud.ts';
@@ -11,7 +11,7 @@ type Of<K extends GameEvent['e']> = Extract<GameEvent, { e: K }>;
 
 /** Convierte los eventos del motor en cámara, animación, sonido y texto, uno tras otro. */
 export class Director {
-  private view = { hp: 0, luc: 0, ecos: 0, tide: 0 };
+  private view = { hp: 0, luc: 0, ecos: 0, coins: 0, tide: 0 };
   private noise: Partial<Record<LocId, number>> = {};
   private here: LocId = 'pulperia';
   private away = false;
@@ -21,7 +21,7 @@ export class Director {
   /** Coloca la escena tal como dice el estado, sin animar. */
   sync(s: GameState) {
     this.here = s.hero.loc; this.noise = { ...s.noise };
-    this.view = { hp: s.hero.hp, luc: s.hero.luc, ecos: s.hero.ecos, tide: s.tide };
+    this.view = { hp: s.hero.hp, luc: s.hero.luc, ecos: s.hero.ecos, coins: s.hero.coins, tide: s.tide };
     this.stage.syncCreatures(s.creatures);
     for (const [l, n] of Object.entries(s.ecosAt)) this.stage.echoes.set(l as LocId, n);
     for (const l of Object.keys(s.ecosAt) as LocId[]) this.stage.marks.set(l, { noise: s.noise[l] ?? 0 });
@@ -62,7 +62,7 @@ export class Director {
     const { stage, audio, hud } = this, tw = stage.tw;
     switch (e.e) {
       case 'walk': this.here = e.to; for (const l of Object.keys(s.ecosAt) as LocId[]) stage.marks.set(l, { reach: 0 }); await stage.walkHero(e.from, e.to, () => audio.step()); break;
-      case 'roll': audio.card(); await stage.dice.roll(e.dice, () => audio.die()); if (e.dice.includes('sal')) this.hint('insistir', 'Insistir repite los dados vacíos a cambio de lucidez'); break;
+      case 'roll': audio.card(); await stage.dice.roll(e.dice, () => audio.die()); this.hint('reforzar', 'Descarta una carta iluminada para sumar dados'); break;
       case 'reroll': await stage.dice.reroll(e.dice, e.changed, () => audio.die()); break;
       case 'result': {
         hud.hidePanel(); await tw.wait(0.28);
@@ -85,8 +85,21 @@ export class Director {
       case 'eco': this.view.ecos += e.n; this.meters(s); if (e.n > 0) { audio.echo(); const h = stage.hero!.fig.mesh.position.clone(); h.y += 1; stage.sparks.burst(h, 0x7fffe0, 24, 1.3, 2.4); } stage.echoes.set(this.here, s.ecosAt[this.here]); await tw.wait(0.3); break;
       case 'actions': await tw.wait(0.1); break;
       case 'ecosAt': stage.echoes.set(e.at, s.ecosAt[e.at]); await this.look(e.at); audio.echo(); await tw.wait(0.45); break;
-      case 'item': audio.heal(); hud.render({ ...s, pending: null, hero: { ...s.hero, ...this.view } }, true); await hud.read(ITEMS[e.id].name, ITEMS[e.id].text); break;
-      case 'itemUsed': if (e.id === 'dinamita') { audio.boom(); stage.rig.shake(0.5); const h = stage.hero!.fig.mesh.position.clone(); h.y += 0.4; h.z += 0.5; stage.sparks.burst(h, 0xffa050, 140, 6, 4); } else if (e.id === 'caja') audio.box(); else audio.card(); await tw.wait(0.25); break;
+      case 'coins': this.view.coins += e.n; this.meters(s); audio.tap(); await tw.wait(0.12); break;
+      case 'boost': audio.heal(); await tw.wait(0.2); break;
+      case 'card': audio.card(); if (e.found) { audio.heal(); await hud.showCard(e.id, 3.5); } else await hud.showCard(e.id, 0.95); break;
+      case 'discard': case 'reshuffle': case 'redraw': audio.card(); await tw.wait(0.15); break;
+      case 'weakness': audio.unravel(); stage.dread = Math.max(stage.dread, 0.5); if (CARDS[e.id].dawn && next?.e !== 'dawn' && s.hero.play.some((p) => p.id === e.id)) this.hint('debilidad', 'Una debilidad pesa hasta que la sueltas'); await hud.showCard(e.id, 3.2); break;
+      case 'shed': audio.heal(); await tw.wait(0.25); break;
+      case 'soak': if (e.dead) audio.unravel(); else audio.hit(); stage.rig.shake(0.08); await tw.wait(0.3); break;
+      case 'commit': audio.card(); await stage.dice.extend(e.dice, e.added, () => audio.die()); break;
+      case 'played': case 'used': {
+        const c = CARDS[e.id]; audio.card();
+        if (e.e === 'played') await hud.showCard(e.id, 0.8);
+        if (e.id === 'dinamita' || e.id === 'barreno') { audio.boom(); stage.rig.shake(0.5); const h = stage.hero!.fig.mesh.position.clone(); h.y += 0.4; h.z += 0.5; stage.sparks.burst(h, 0xffa050, 140, 6, 4); }
+        else if (e.id === 'caja' && e.e === 'used') audio.box(); else if (c.type === 'apoyo') audio.heal();
+        await tw.wait(0.15); break;
+      }
       case 'spawn': {
         stage.addCreature(e.uid, e.type, e.at).mat.fx.uDissolve.value = 1; await this.look(e.at); audio.crack(); audio.voice(e.type); this.stage.dread = Math.max(stage.dread, 0.3); await stage.emerge(e.uid); await tw.wait(0.3); break;
       }

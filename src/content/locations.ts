@@ -12,7 +12,7 @@ export const LOCATIONS: Record<LocId, LocationDef> = {
   },
   pulperia: {
     id: 'pulperia', name: 'Pulpería', links: ['muelle', 'capilla', 'estacion'], diff: 1, ecos: 1,
-    special: { label: 'Canjear', cost: 1, effects: [{ k: 'item' }] },
+    special: { label: 'Canjear', cost: 1, effects: [{ k: 'card' }] },
   },
   capilla: {
     id: 'capilla', name: 'Capilla de sal', links: ['muelle', 'pulperia', 'observatorio', 'salar'], diff: 1, ecos: 1,
@@ -28,7 +28,7 @@ export const LOCATIONS: Record<LocId, LocationDef> = {
   },
   socavon: {
     id: 'socavon', name: 'Socavón', links: ['estacion', 'salar'], diff: 1, ecos: 2,
-    special: { label: 'Buscar cargas', cost: 1, effects: [{ k: 'item', id: 'dinamita' }] },
+    special: { label: 'Buscar cargas', cost: 1, effects: [{ k: 'card', id: 'dinamita' }] },
   },
   salar: { id: 'salar', name: 'El Salar', links: ['capilla', 'observatorio', 'estacion', 'socavon'], diff: 1, ecos: 1 },
 };

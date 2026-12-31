@@ -7,7 +7,7 @@ const write = (k: string, v: unknown) => { try { if (v === null) localStorage.re
 
 export interface Prefs { muted: boolean; quality: Quality | null; hints: string[] }
 export const storage = {
-  game(): GameState | null { const s = read<GameState>('vigilia.partida'); return s?.v === 1 && !s.over ? s : null; },
+  game(): GameState | null { const s = read<GameState>('vigilia.partida'); return s?.v === 2 && !s.over ? s : null; },
   saveGame(s: GameState | null) { write('vigilia.partida', s); },
   prefs(): Prefs { return { muted: false, quality: null, hints: [], ...read<Partial<Prefs>>('vigilia.ajustes') }; },
   savePrefs(p: Prefs) { write('vigilia.ajustes', p); },

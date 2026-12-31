@@ -73,6 +73,17 @@ export class DiceTray {
     await Promise.all(changed.map((i, k) => this.throwOne(this.dice[i]!, this.slot(i, faces.length), faces[i]!, k, onLand)));
     this.show(faces);
   }
+  /** Entran dados nuevos y los que ya estaban les hacen sitio. */
+  async extend(faces: Face[], added: number, onLand: () => void) {
+    const n = faces.length, old = n - added;
+    while (this.dice.length < n) { const m = new THREE.Mesh(this.geo, this.mats); this.dice.push(m); this.scene.add(m); }
+    const from = this.dice.slice(0, old).map((d) => d.position.clone());
+    void this.tw.run(0.25, (k) => from.forEach((p, i) => this.dice[i]!.position.lerpVectors(p, this.slot(i, n), k)));
+    const fresh = faces.slice(old);
+    fresh.forEach((_, i) => { const d = this.dice[old + i]!; d.visible = true; d.scale.setScalar(1); });
+    await Promise.all(fresh.map((f, i) => this.throwOne(this.dice[old + i]!, this.slot(old + i, n), f, i, onLand)));
+    this.show(faces);
+  }
   /** Los éxitos se adelantan; el resto queda atrás. */
   private show(faces: Face[]) {
     faces.forEach((f, i) => { const m = this.dice[i]!, a = m.scale.x, b = f === 'luz' ? 1.14 : 0.9; void this.tw.run(0.18, (k) => m.scale.setScalar(a + (b - a) * k)); });

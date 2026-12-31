@@ -1,5 +1,6 @@
 /** Jugador heurístico: mide el equilibrio y recorre partidas completas en las pruebas. */
-import { dispatch, legalActions, objectiveReady, route } from '../src/core/engine.ts';
+import { dispatch, canPlay, legalActions, objectiveReady, route } from '../src/core/engine.ts';
+import { CARDS } from '../src/content/cards.ts';
 import { HEROES } from '../src/content/heroes.ts';
 import { SCENARIO } from '../src/content/scenario.ts';
 import { LOC_IDS } from '../src/content/locations.ts';
@@ -12,15 +13,24 @@ export function bot(s: GameState): Action {
   if (p?.kind === 'test') {
     const hits = p.dice.filter((d) => d === 'luz').length;
     const wants = p.source.t === 'choice' || p.source.t === 'slip' || p.source.t === 'search' ? p.test.diff : 2;
-    return hits < wants && (p.freeRerolls || s.hero.luc > 4) && can('insist') ? { a: 'insist' } : { a: 'accept' };
+    return hits < wants && can('commit') ? can('commit')! : hits < wants && (p.freeRerolls || s.hero.luc > 4) && can('insist') ? { a: 'insist' } : { a: 'accept' };
   }
   if (p) return can('choose')!;
   const h = s.hero, def = HEROES[h.id];
-  for (const i of h.items) {
-    if (i === 'tonico' && h.luc <= def.luc - 3) return { a: 'use', item: i };
-    if (i === 'vendas' && h.hp <= def.hp - 3) return { a: 'use', item: i };
-    if (i === 'reloj' || (i === 'carta' && s.tide >= 2)) return { a: 'use', item: i };
-    if (i === 'dinamita' && s.creatures.filter((c) => c.loc === h.loc && c.hp > 1).length) return { a: 'use', item: i };
+  const foesHere = s.creatures.filter((c) => c.loc === h.loc);
+  const weak = legal.find((x) => x.a === 'shed'); if (weak && !foesHere.length) return weak;
+  for (const p of h.play) if (['telegrafista', 'pulpera'].includes(p.id) && p.uses > 0) return { a: 'use', card: p.id };
+  // Juega lo que sirve ahora: curarse, golpear o equiparse cuando no hay peligro.
+  for (let i = 0; i < h.hand.length; i++) {
+    const id = h.hand[i]!, c = CARDS[id], play: Action = { a: 'play', i };
+    if (!canPlay(s, id)) continue;
+    if (id === 'tonico' && h.luc <= def.luc - 3) return play;
+    if (id === 'vendas' && h.hp <= def.hp - 3) return play;
+    if (id === 'nooigo' && h.luc <= def.luc - 2) return play;
+    if (id === 'jornal' || (id === 'reloj' && s.actions > 0) || (id === 'carta' && s.tide >= 4)) return play;
+    if (id === 'caracola' && s.act === 1 && h.ecos < SCENARIO.decipher.ecos) return play;
+    if (c.foe && foesHere.length && id !== 'arena') return play;
+    if (c.type === 'apoyo' && !foesHere.length && !h.play.some((p) => p.id === id || CARDS[p.id].slot === c.slot && c.slot !== 'mano') && h.play.filter((p) => CARDS[p.id].slot === 'mano').length < 2) return play;
   }
   if (s.actions < 1) return { a: 'end' };
   const foes = s.creatures.filter((c) => c.loc === h.loc);

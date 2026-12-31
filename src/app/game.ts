@@ -1,6 +1,6 @@
 import { Audio } from '../audio/audio.ts';
 import { dispatch, isLegal, newGame, objectiveReady } from '../core/engine.ts';
-import type { Action, GameState, HeroId, ItemId } from '../core/types.ts';
+import type { Action, CardId, GameState, HeroId } from '../core/types.ts';
 import { HEROES } from '../content/heroes.ts';
 import { LOCATIONS, LOC_IDS } from '../content/locations.ts';
 import { SCENARIO } from '../content/scenario.ts';
@@ -28,7 +28,7 @@ export class Game {
   busy = false;
   private aiming = false;
   private readonly faces = new Map<HeroId, string>();
-  private hintTimer = 0;
+  private hintTimer = 0; private hintUntil = 0;
   private wake: { release(): Promise<void> } | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -100,7 +100,7 @@ export class Game {
     this.stage.focus(s.hero.loc, { lag: 2 });
     this.busy = false; this.refresh();
     if (s.pending?.kind === 'test') await this.stage.dice.roll(s.pending.dice, () => this.audio.die());
-    this.hint('mover', 'Toca un lugar vecino para moverte');
+    this.hint('mano', 'Toca tus cartas para jugarlas'); this.hint('mover', 'Toca un lugar vecino para moverte');
   }
 
   // ---------- turno ----------
@@ -113,13 +113,14 @@ export class Game {
     this.state = state; storage.saveGame(state.over ? null : state);
     if (a.a === 'special') this.specialSound(s);
     if (a.a !== 'insist') this.hud.hidePanel();
-    this.hud.render({ ...state, pending: null, tolls: state.tolls, hero: { ...state.hero, hp: s.hero.hp, luc: s.hero.luc, ecos: s.hero.ecos }, tide: s.tide, creatures: s.creatures.filter((c) => state.creatures.some((n) => n.uid === c.uid) || events.some((e) => e.e === 'hurt' && e.uid === c.uid)) }, true);
+    this.hud.render({ ...state, pending: null, tolls: state.tolls, hero: { ...state.hero, hp: s.hero.hp, luc: s.hero.luc, ecos: s.hero.ecos, coins: s.hero.coins, hand: a.a === 'redraw' ? [] : state.hero.hand.slice(0, Math.max(0, state.hero.hand.length - events.filter((e) => e.e === 'card').length)) }, tide: s.tide, creatures: s.creatures.filter((c) => state.creatures.some((n) => n.uid === c.uid) || events.some((e) => e.e === 'hurt' && e.uid === c.uid)) }, true);
     this.clearMarks();
     try { await this.director.play(events, state); } catch (e) { console.error(e); }
     this.stage.tw.rate = 1; this.director.sync(state); this.busy = false;
     if (state.over) { this.hud.show(false); this.screens.end(state.over, state, () => { this.enter(); void this.choose(); }, () => { void this.stage.fade(0, 0.4).then(() => { this.title(); return this.stage.fade(1, 0.8); }); }); return; }
     this.refresh();
     if (!state.pending && state.ecosAt[state.hero.loc] > 0 && state.act === 1) this.hint('investigar', 'Investiga para reunir ecos');
+    if (!state.pending && state.actions) this.hint('mover', 'Toca un lugar vecino para moverte');
     if (!state.pending && !state.actions) this.hint('fin', 'Sin acciones: termina la ronda');
   }
   private specialSound(s: GameState) { if (s.hero.loc === 'muelle') this.audio.horn(); else if (s.hero.loc === 'faro') this.audio.lamp(); else this.audio.card(); }
@@ -133,7 +134,7 @@ export class Game {
     }
     if (objectiveReady(s) && can) this.hint(`acto${s.act}`, `Aquí es: ${SCENARIO.acts[s.act].button.toLowerCase()}`);
   }
-  private setAim(i: ItemId | null) {
+  private setAim(i: CardId | null) {
     if (this.aiming === !!i) return; this.aiming = !!i;
     if (!this.state) return;
     if (i) this.stage.rig.look(0, 0, 0.5, { dist: 35, pitch: 0.95, lag: 3 }); else if (!this.busy) this.stage.focus(this.state.hero.loc);
@@ -141,7 +142,9 @@ export class Game {
   }
   /** Cada consejo aparece una sola vez por jugador. */
   private hint(id: string, text: string) {
-    if (this.prefs.hints.includes(id)) return;
+    // Un consejo a la vez: el siguiente espera a la próxima ocasión.
+    if (this.prefs.hints.includes(id) || performance.now() < this.hintUntil) return;
+    this.hintUntil = performance.now() + 4000;
     this.prefs.hints.push(id); storage.savePrefs(this.prefs); this.hud.say(text);
     clearTimeout(this.hintTimer); this.hintTimer = window.setTimeout(() => this.hud.say(''), 5200);
   }
@@ -182,7 +185,7 @@ export class Game {
     if (s.pending) return;
     const hit = this.stage.pick(x, y);
     if (this.aiming) { if (hit.loc) this.hud.aimAt(hit.loc); return; }
-    this.hud.closeTip();
+    this.hud.closeTip(); this.hud.closeTray();
     if (hit.creature !== undefined && isLegal(s, { a: 'attack', uid: hit.creature })) { this.audio.tap(); void this.act({ a: 'attack', uid: hit.creature }); return; }
     if (!hit.loc) return;
     if (hit.loc === s.hero.loc) this.stage.focus(hit.loc);

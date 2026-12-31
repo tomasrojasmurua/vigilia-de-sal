@@ -3,6 +3,8 @@ import { dispatch, isLegal, legalActions, newGame, route, RuleError } from '../s
 import { nextRandom } from '../src/core/rng.ts';
 import { ENCOUNTERS } from '../src/content/encounters.ts';
 import { HERO_IDS } from '../src/content/heroes.ts';
+import { CARDS, DECKS } from '../src/content/cards.ts';
+import { SCENARIO } from '../src/content/scenario.ts';
 import { LOCATIONS, LOC_IDS } from '../src/content/locations.ts';
 import type { GameState } from '../src/core/types.ts';
 import { play } from '../tools/bot.ts';
@@ -81,10 +83,69 @@ describe('motor', () => {
         [v, r] = nextRandom(r);
         s = dispatch(s, legal[Math.floor(v * legal.length)]!).state;
         expect(s.hero.ecos).toBeGreaterThanOrEqual(0);
-        expect(s.hero.items.length).toBeLessThanOrEqual(5);
+        expect(s.hero.hand.length).toBeLessThanOrEqual(SCENARIO.maxHand);
+        expect(s.hero.coins).toBeGreaterThanOrEqual(0);
       }
       expect(s.over).not.toBeNull();
       expect(JSON.parse(JSON.stringify(s))).toEqual(s);
     }
+  });
+});
+
+describe('cartas', () => {
+  const withHand = (hand: GameState['hero']['hand'], more: Partial<GameState['hero']> = {}, patch: Partial<GameState> = {}) => {
+    const s = fresh({ creatures: [], ...patch }); s.hero = { ...s.hero, hand, coins: 9, ...more }; return s;
+  };
+  it('cada mazo tiene 20 cartas propias y una debilidad', () => {
+    for (const h of HERO_IDS) {
+      expect(DECKS[h].cards).toHaveLength(20);
+      expect(CARDS[DECKS[h].weakness].type).toBe('debilidad');
+      for (const c of DECKS[h].cards) expect([undefined, h]).toContain(CARDS[c].hero);
+      const s = newGame(h, 'vigilia', 3);
+      expect(s.hero.hand).toHaveLength(5); expect(s.hero.deck).toHaveLength(17);
+      expect(s.hero.hand.some((c) => CARDS[c].type === 'debilidad')).toBe(false);
+    }
+  });
+  it('un apoyo cuesta fichas y acción, queda en juego y da dados; el puesto lleno cede el más antiguo', () => {
+    let s = dispatch(withHand(['farol', 'barreta', 'diapason']), { a: 'play', i: 0 }).state;
+    expect([s.hero.coins, s.actions, s.hero.play[0]!.id]).toEqual([7, 2, 'farol']);
+    s = dispatch(dispatch(s, { a: 'play', i: 0 }).state, { a: 'play', i: 0 }).state;
+    expect(s.hero.play.map((p) => p.id)).toEqual(['barreta', 'diapason']);
+    expect(s.hero.discard).toEqual(['farol']);
+  });
+  it('un suceso rápido no gasta acción y se descarta', () => {
+    const s = dispatch(withHand(['contener'], {}, { noise: { muelle: 3 } }), { a: 'play', i: 0 }).state;
+    expect([s.actions, s.noise, s.hero.discard]).toEqual([3, {}, ['contener']]);
+  });
+  it('no se puede jugar sin fichas', () => {
+    expect(isLegal(withHand(['farol'], { coins: 1 }), { a: 'play', i: 0 })).toBe(false);
+  });
+  it('reforzar descarta la carta y suma un dado por símbolo', () => {
+    let s = withHand(['trompeta', 'barreta']);
+    s = dispatch({ ...s, rng: 5 }, { a: 'search' }).state;
+    if (s.pending?.kind !== 'test') throw new Error('se esperaba una prueba');
+    expect(isLegal(s, { a: 'commit', i: 1 })).toBe(false);
+    const e = dispatch(s, { a: 'commit', i: 0 }).events.find((x) => x.e === 'commit');
+    expect(e).toMatchObject({ added: 2 }); expect((e as { dice: unknown[] }).dice).toHaveLength(5);
+  });
+  it('una debilidad actúa al robarla; la que se queda pesa cada amanecer hasta soltarla', () => {
+    expect(dispatch(withHand([], { deck: ['deuda'] }), { a: 'draw' }).state.hero.coins).toBe(0);
+    let s = dispatch(withHand([], { deck: ['apagada', 'farol'] }), { a: 'draw' }).state;
+    expect(s.hero.play[0]!.id).toBe('apagada');
+    s = dispatch(s, { a: 'shed', card: 'apagada' }).state;
+    expect([s.hero.play.length, s.hero.discard.length, s.hero.coins]).toEqual([0, 0, 7]);
+  });
+  it('un apoyo que protege recibe el golpe', () => {
+    const s = withHand([], { play: [{ id: 'poncho', uses: 0, hp: 3, luc: 0 }] }, { creatures: [{ uid: 1, type: 'salobre', loc: 'pulperia', hp: 2, stun: 0 }] });
+    const n = dispatch(s, { a: 'end' }).state;
+    expect(n.hero.play[0]!.hp).toBe(2);
+  });
+  it('agotar el mazo rebaraja el descarte y sube la marea', () => {
+    const s = dispatch(withHand([], { deck: [], discard: ['farol'] }), { a: 'draw' }).state;
+    expect([s.tide, s.hero.hand]).toEqual([1, ['farol']]);
+  });
+  it('la mano inicial se cambia una sola vez', () => {
+    const s = dispatch(fresh(), { a: 'redraw' }).state;
+    expect(s.hero.hand).toHaveLength(5); expect(isLegal(s, { a: 'redraw' })).toBe(false);
   });
 });

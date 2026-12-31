@@ -1,4 +1,4 @@
-import type { Attr, ItemId } from '../core/types.ts';
+import type { Attr, CardId } from '../core/types.ts';
 
 /** Iconos propios, trazo de 24×24. */
 const P = {
@@ -29,6 +29,32 @@ const P = {
   diapason: '<path d="M8 3v7a4 4 0 0 0 8 0V3M12 14v7"/>',
   reloj: '<circle cx="12" cy="13.5" r="6.5"/><path d="M12 4v3M10 3.5h4M12 13.5V10M12 13.5h2.5"/>',
   carta: '<path d="M5 4h14v16H5ZM8 9c1.5-2 2.5 2 4 0s2.5 2 4 0M8 13c1.5-2 2.5 2 4 0s2.5 2 4 0M8 17h5"/>',
-} satisfies Record<string, string> & Record<ItemId | Attr, string>;
+  ficha: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.6"/><path d="M12 4v2.5M12 17.5V20M4 12h2.5M17.5 12H20"/>',
+  mano: '<path d="m5 8 6-2 3 12-6 2ZM12 6l5-1 2.5 11-5 1.5"/>',
+  perro: '<path d="M4 9l4-1 2 3h6l3-3v11h-3v-4h-5v4H8v-6L4 12ZM8 8V5l2 2"/>',
+  telegrafista: '<path d="M4 18h16M6 18v-3h9v3M8 15l9-6M17 9a1.5 1.5 0 1 0 2-1.5M5 8c1-1.5 2.5-1.5 3.5 0M4 5.5c2-2 4-2 6 0"/>',
+  pulpera: '<path d="M9 7h6l3 6c1 4-1 7-6 7s-7-3-6-7ZM9 7 8 4h8l-1 3M10 13.5h4M12 11.5v4"/>',
+  lente: '<path d="M12 3c4 3 4 15 0 18-4-3-4-15 0-18ZM5 7l2 1.5M4 12h3M5 17l2-1.5M19 7l-2 1.5M20 12h-3M19 17l-2-1.5"/>',
+  poncho: '<path d="M9 5h6l6 11-4 1-1 3H8l-1-3-4-1ZM12 5v5M7 14h10"/>',
+  trompeta: '<path d="M4 18c5 0 7-3 8-7l1-6 7 7-5 1c-3 .5-6 3-8 6ZM13 5l7 7"/>',
+  martillo: '<path d="M7 4h11v6H7ZM11 10l-1 11h4l-1-11M4 7h3"/>',
+  tirosal: '<path d="M9 9h6v11H9ZM9 9c0-3 1.5-5 3-6 1.5 1 3 3 3 6M9 16.5h6"/>',
+  contener: '<path d="M12 4v7M12 9c-4-3-7 2-7 9 3 1 6 0 6-4M12 9c4-3 7 2 7 9-3 1-6 0-6-4"/>',
+  caracola: '<path d="M5 19c-2-7 3-14 9-13 5 1 6 8 1 10-4 1-6-4-3-6 2-1 4 1 3 2.5M5 19c4 2 8 1 10-3"/>',
+  jornal: '<ellipse cx="9" cy="8" rx="5" ry="2.5"/><path d="M4 8v8c0 3 10 3 10 0V8M4 12c0 3 10 3 10 0M14 11c4 0 6 1 6 2.5S17 16 14 16M20 13.5V17c0 1.5-3 2.5-6 2.5"/>',
+  impulso: '<path d="M6 11V8.5a1.5 1.5 0 0 1 3 0V7a1.5 1.5 0 0 1 3 0v1a1.5 1.5 0 0 1 3 0v1a1.5 1.5 0 0 1 3 0v5c0 4-2 6-6 6s-6-3-6-6v-2h6"/>',
+  arena: '<path d="M4 15c4-1 5-5 9-5M5 19c5-1 7-4 11-4M14 6v.1M18 8v.1M17 4v.1M20 12v.1M19 16v.1M10 6v.1"/>',
+  destellos: '<path d="M12 4v5M9.5 6.5h5M6 12v5M3.5 14.5h5M18 12v5M15.5 14.5h5"/>',
+  barreno: '<path d="M4 20 15 9M13 7l4 4M17 7l3-3M18 11l3 .5M13 6l-.5-3M9 11l4 4"/>',
+  camara: '<path d="M4 5h16v14H4ZM4 5l5 5h6l5-5M9 10v5h6v-5M4 19l5-4M20 19l-5-4"/>',
+  nooigo: '<path d="M3 12c3-4 6-5 9-3 3-2 6-1 9 3-3 5-6 6-9 6s-6-1-9-6ZM3 12c6 1.5 12 1.5 18 0"/>',
+  apagada: '<path d="M8 11h8v9H8ZM12 11V8.5M12 6c-2-1 1-2-.5-4M6 20h12M10.5 11c0 3-1 3-1 5"/>',
+  deuda: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2ZM9 8h6M9 12h6M9 15.5h3"/>',
+  tono: '<path d="M3 12h3l2-6 3 13 3-11 2 6 1.5-2H21"/>',
+  repique: '<path d="M7 17c1-2 1-4 1-6a4 4 0 0 1 8 0c0 2 0 4 1 6ZM12 7l-1 4 2 2-1 4M3 9c0-2 .5-4 2-5M21 9c0-2-.5-4-2-5"/>',
+  insomnio: '<path d="M3 12Q12 5 21 12 12 19 3 12ZM12 9v6M9 12h6M6 5l1.5 2M12 3v2.5M18 5l-1.5 2"/>',
+  temblor: '<path d="M8 20c-3-3-3-6-3-9l2-.5V6h2v5V4h2v7V5h2v6l3-1c0 5-1 8-4 10M18 6c1 1 1 2 0 3s-1 2 0 3M21 6c1 1 1 2 0 3"/>',
+  sed: '<path d="M12 3c4 5 6 8 6 11a6 6 0 0 1-12 0c0-3 2-6 6-11ZM9 13l6 4M15 13l-6 4"/>',
+} satisfies Record<string, string> & Record<CardId | Attr, string>;
 export type IconId = keyof typeof P;
 export const icon = (id: IconId, cls = '') => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[id]}</svg>`;
